@@ -1,11 +1,17 @@
 /* eslint-disable import-x/order */
 /* eslint-disable @typescript-eslint/consistent-type-imports */
+
 import { createRouter, createWebHistory } from '@ionic/vue-router';
 import type { RouteRecordRaw } from 'vue-router';
-import { onAuthStateChanged, User } from 'firebase/auth';
-import { auth } from '../services/firebase'; // adapte le chemin si besoin
-import LoginPage from '../views/LoginPage.vue';
 
+import { onAuthStateChanged, type User } from 'firebase/auth';
+import { auth } from '../services/firebase';
+import GroupeDetailPage from '@/views/GroupeDetailPage.vue';
+import LoginPage from '../views/LoginPage.vue';
+import HomePage from '../views/HomePage.vue';
+import DemandesPage from '../views/DemandesPage.vue';
+import DemandesRecuesPage from '@/views/DemandesRecuesPage.vue';
+import DiagnosticFirestorePage from '@/views/DiagnosticFirestore.vue';
 const routes: RouteRecordRaw[] = [
   {
     path: '/',
@@ -19,8 +25,35 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/home',
     name: 'Home',
-    component: () => import('../views/HomePage.vue'), // remplace par ta vraie page principale
+    component: HomePage,
   },
+  {
+    path: '/demandes',
+    name: 'Demandes',
+    component: DemandesPage,
+    meta: {
+      requiresAuth: true
+    }
+  } , 
+  {
+    path: '/demandes-recues',
+    name: 'DemandesRecues',
+    component: DemandesRecuesPage,
+    meta: { requiresAuth: true }
+  },
+  {
+    path: '/diagnostic-firestore',
+    name: 'DiagnosticFirestore',
+    component: DiagnosticFirestorePage,
+    meta: { requiresAuth: true }
+  },
+  {
+  path: '/groupe/:groupId',
+  name: 'GroupeDetail',
+  component: GroupeDetailPage,
+  meta: { requiresAuth: true }
+},
+
 ];
 
 const router = createRouter({

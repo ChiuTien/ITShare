@@ -1,0 +1,59 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function estConnecte() {
+      return request.auth != null;
+    }
+
+    function membrePeutGerer(groupId, sousCollection) {
+      let membrePath = /databases/$(database)/documents/groups123/$(groupId)/$(sousCollection)/$(request.auth.uid);
+      let membre = get(membrePath);
+      return membre.data.get('PeutGererDemande', false) == true
+        || membre.data.get('PeutGererDemandes', false) == true;
+    }
+
+    function peutGererGroupe(groupId) {
+      return estConnecte() && (
+        (exists(/databases/$(database)/documents/groups123/$(groupId)/membres/$(request.auth.uid))
+          && membrePeutGerer(groupId, 'membres'))
+        || (exists(/databases/$(database)/documents/groups123/$(groupId)/members/$(request.auth.uid))
+          && membrePeutGerer(groupId, 'members'))
+      );
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    match /users123/{userId} {
+      allow read, create, update: if estConnecte()
+        && request.auth.uid == userId;
+    }
+
+    match /groups123/{groupId} {
+      allow read: if estConnecte();
+      allow create: if estConnecte()
+        && request.resource.data.uidCreateur == request.auth.uid;
+      allow update, delete: if estConnecte()
+        && resource.data.uidCreateur == request.auth.uid;
+
+      match /membres/{memberUid} {
+        allow read: if estConnecte() && request.auth.uid == memberUid;
+      }
+
+      match /members/{memberUid} {
+        allow read: if estConnecte() && request.auth.uid == memberUid;
+      }
+    }
+
+    match /demande_adhesion/{requestId} {
+      allow read: if estConnecte()
+        && (resource.data.userId == request.auth.uid
+          || peutGererGroupe(resource.data.groupId));
+
+      allow create: if estConnecte()
+        && request.resource.data.userId == request.auth.uid;
+    }
+  }
+}

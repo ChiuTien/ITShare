@@ -60,6 +60,13 @@
 </template>
 
 <script setup lang="ts">
+import {
+  doc,
+  setDoc,
+  serverTimestamp
+} from 'firebase/firestore';
+import { FirebaseError } from 'firebase/app';
+import { db } from '@/services/firebase';
 import { ref } from 'vue';
 import { useRouter } from 'vue-router';
 import {
@@ -78,6 +85,7 @@ import {
 import {
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
+  type User,
 } from 'firebase/auth';
 import { auth } from '@/services/firebase'; // adapte le chemin si ton fichier est ailleurs
 
@@ -93,8 +101,29 @@ function toggleMode() {
   isRegister.value = !isRegister.value;
   errorMsg.value = '';
 }
+async function createUserProfile(user: User, isNewAccount: boolean) {
+  const userRef = doc(db, 'users123', user.uid);
 
-function formatError(code: string): string {
+  await setDoc(
+    userRef,
+    {
+      nom: user.displayName ?? user.email?.split('@')[0] ?? 'Utilisateur',
+      email: user.email,
+      ...(isNewAccount ? { dateCreation: serverTimestamp() } : {})
+    },
+    { merge: true }
+  );
+}
+
+function formatError(error: unknown): string {
+  const firebaseError = error instanceof FirebaseError ? error : null;
+
+  if (firebaseError?.code === 'permission-denied') {
+    return 'Le compte est connecté, mais Firestore refuse la création du profil. Vérifie les règles de users123.';
+  }
+
+  const code = firebaseError?.code ?? '';
+
   switch (code) {
     case 'auth/invalid-email':
       return 'Adresse e-mail invalide.';
@@ -107,7 +136,7 @@ function formatError(code: string): string {
     case 'auth/weak-password':
       return 'Le mot de passe doit contenir au moins 6 caractères.';
     default:
-      return "Erreur d'authentification. Vérifie ta connexion internet.";
+      return `Erreur Firebase (${code || 'inconnue'}): ${firebaseError?.message ?? 'Vérifie ta connexion et les règles Firestore.'}`;
   }
 }
 
@@ -120,15 +149,34 @@ async function submitAuth() {
   }
 
   loading.value = true;
+
   try {
+    let userCredential;
+
     if (isRegister.value) {
-      await createUserWithEmailAndPassword(auth, email.value.trim(), password.value);
+      // Création du compte Firebase Authentication
+      userCredential = await createUserWithEmailAndPassword(
+        auth,
+        email.value.trim(),
+        password.value
+      );
     } else {
-      await signInWithEmailAndPassword(auth, email.value.trim(), password.value);
+      // Connexion au compte existant
+      userCredential = await signInWithEmailAndPassword(
+        auth,
+        email.value.trim(),
+        password.value
+      );
     }
-    await router.replace('/home'); // remplace par la route de ta page principale
-  } catch (err: any) {
-    errorMsg.value = formatError(err?.code || '');
+
+    // Création du profil Firestore s'il n'existe pas encore
+    await createUserProfile(userCredential.user, isRegister.value);
+
+    await router.replace('/home');
+
+  } catch (err: unknown) {
+    console.error(err);
+    errorMsg.value = formatError(err);
   } finally {
     loading.value = false;
   }

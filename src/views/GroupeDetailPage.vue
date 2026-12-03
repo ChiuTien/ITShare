@@ -1,0 +1,283 @@
+<template>
+  <ion-page>
+    <ion-header>
+      <ion-toolbar>
+        <ion-buttons slot="start">
+          <ion-back-button default-href="/home" />
+        </ion-buttons>
+        <ion-title>{{ nomGroupe || 'Mon groupe' }}</ion-title>
+      </ion-toolbar>
+    </ion-header>
+
+    <ion-content class="ion-padding">
+      <h2>{{ nomGroupe || 'Consultation du groupe' }}</h2>
+      <p>Consulte les membres et les fichiers partagés dans ce groupe.</p>
+
+      <!-- Navigation entre les deux sections -->
+      <ion-segment v-model="sectionActive">
+        <ion-segment-button value="membres">
+          <ion-label>Membres</ion-label>
+        </ion-segment-button>
+
+        <ion-segment-button value="fichiers">
+          <ion-label>Fichiers</ion-label>
+        </ion-segment-button>
+      </ion-segment>
+
+      <!-- Chargement -->
+      <div v-if="chargement" class="etat">
+        <ion-spinner name="crescent" />
+        <p>Chargement des informations...</p>
+      </div>
+
+      <div v-else>
+        <!-- SECTION MEMBRES -->
+        <section v-if="sectionActive === 'membres'">
+          <h3>Liste des membres ({{ membres.length }})</h3>
+
+          <ion-card v-for="membre in membres" :key="membre.uid">
+            <ion-card-content>
+              <div class="ligne-membre">
+                <div>
+                  <h2>{{ membre.nom }}</h2>
+                  <p>{{ membre.email }}</p>
+                  <p>Rôle : {{ membre.role || 'Non défini' }}</p>
+                </div>
+              </div>
+
+              <p>
+                Peut envoyer :
+                <strong>{{ membre.PeutEnvoyer ? 'Oui' : 'Non' }}</strong>
+              </p>
+
+              <p>
+                Peut gérer les demandes :
+                <strong>{{ membre.PeutGererDemande ? 'Oui' : 'Non' }}</strong>
+              </p>
+            </ion-card-content>
+          </ion-card>
+
+          <p v-if="membres.length === 0" class="message-vide">
+            Aucun membre trouvé dans ce groupe.
+          </p>
+        </section>
+
+        <!-- SECTION FICHIERS -->
+        <section v-if="sectionActive === 'fichiers'">
+          <h3>Fichiers partagés ({{ fichiers.length }})</h3>
+
+          <ion-card v-for="fichier in fichiers" :key="fichier.id">
+            <ion-card-content>
+              <h2>{{ fichier.nom }}</h2>
+
+              <p v-if="fichier.description">
+                {{ fichier.description }}
+              </p>
+
+              <p>Format : {{ fichier.extension }}</p>
+              <p>Taille : {{ formaterTaille(fichier.taille) }}</p>
+              <p>Envoyé par : {{ fichier.uidEmetteur }}</p>
+              <p>Date : {{ formaterDate(fichier.date_envoie) }}</p>
+            </ion-card-content>
+          </ion-card>
+
+          <p v-if="fichiers.length === 0" class="message-vide">
+            Aucun fichier n'a encore été partagé dans ce groupe.
+          </p>
+        </section>
+      </div>
+
+      <ion-text color="danger" v-if="erreur">
+        <p>{{ erreur }}</p>
+      </ion-text>
+    </ion-content>
+  </ion-page>
+</template>
+
+<script setup lang="ts">
+import { onMounted, ref } from 'vue';
+import { useRoute } from 'vue-router';
+
+import {
+  IonPage,
+  IonHeader,
+  IonToolbar,
+  IonTitle,
+  IonContent,
+  IonButtons,
+  IonBackButton,
+  IonSegment,
+  IonSegmentButton,
+  IonLabel,
+  IonCard,
+  IonCardContent,
+  IonSpinner,
+  IonText
+} from '@ionic/vue';
+
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs
+} from 'firebase/firestore';
+
+import { db } from '@/services/firebase';
+import { getFichiersGroupe } from '@/services/partageFichierService';
+
+import type { FichierPartage } from '@/services/partageFichierService';
+
+interface MembreGroupe {
+  uid: string;
+  nom: string;
+  email: string;
+  role: string;
+  PeutEnvoyer: boolean;
+  PeutGererDemande: boolean;
+}
+
+const route = useRoute();
+
+const groupId = String(route.params.groupId);
+
+const nomGroupe = ref('');
+const sectionActive = ref('membres');
+const membres = ref<MembreGroupe[]>([]);
+const fichiers = ref<FichierPartage[]>([]);
+
+const chargement = ref(true);
+const erreur = ref('');
+
+async function chargerNomGroupe() {
+  const groupeRef = doc(db, 'groups123', groupId);
+  const resultat = await getDoc(groupeRef);
+
+  if (resultat.exists()) {
+    nomGroupe.value = resultat.data().nom || 'Mon groupe';
+  }
+}
+
+async function chargerMembres() {
+  const membresRef = collection(
+    db,
+    'groups123',
+    groupId,
+    'membres'
+  );
+
+  const resultat = await getDocs(membresRef);
+
+  membres.value = await Promise.all(
+    resultat.docs.map(async (documentMembre) => {
+      const donneesMembre = documentMembre.data();
+
+      // Récupération du profil de l'utilisateur
+      const utilisateurRef = doc(
+        db,
+        'users123',
+        documentMembre.id
+      );
+
+      const utilisateur = await getDoc(utilisateurRef);
+      const profil = utilisateur.exists() ? utilisateur.data() : {};
+
+      return {
+        uid: documentMembre.id,
+        nom: profil.nom || donneesMembre.nom || 'Utilisateur',
+        email: profil.email || donneesMembre.email || '',
+        role: donneesMembre.role || '',
+        PeutEnvoyer: donneesMembre.PeutEnvoyer === true,
+        PeutGererDemande: donneesMembre.PeutGererDemande === true
+      };
+    })
+  );
+}
+
+async function chargerFichiers() {
+  fichiers.value = await getFichiersGroupe(groupId);
+}
+
+async function chargerDonnees() {
+  chargement.value = true;
+  erreur.value = '';
+
+  try {
+    await Promise.all([
+      chargerNomGroupe(),
+      chargerMembres(),
+      chargerFichiers()
+    ]);
+  } catch (e) {
+    console.error('Erreur de chargement du groupe :', e);
+    erreur.value = 'Impossible de charger les informations du groupe.';
+  } finally {
+    chargement.value = false;
+  }
+}
+
+function formaterTaille(taille: number): string {
+  if (!taille) return '0 octet';
+
+  if (taille < 1024) {
+    return `${taille} octets`;
+  }
+
+  if (taille < 1024 * 1024) {
+    return `${(taille / 1024).toFixed(2)} Ko`;
+  }
+
+  return `${(taille / (1024 * 1024)).toFixed(2)} Mo`;
+}
+
+function formaterDate(date: any): string {
+  if (!date) return 'Date inconnue';
+
+  const valeur = typeof date.toDate === 'function'
+    ? date.toDate()
+    : new Date(date);
+
+  return valeur.toLocaleString('fr-FR');
+}
+
+onMounted(chargerDonnees);
+</script>
+
+<style scoped>
+h2 {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+h3 {
+  margin-top: 24px;
+  margin-bottom: 16px;
+}
+
+ion-segment {
+  margin-top: 20px;
+}
+
+ion-card {
+  margin: 12px 0;
+  border-radius: 12px;
+}
+
+ion-card-content p {
+  margin: 8px 0;
+  color: var(--ion-color-medium);
+}
+
+.etat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: 40px;
+  gap: 12px;
+}
+
+.message-vide {
+  text-align: center;
+  margin-top: 30px;
+  color: var(--ion-color-medium);
+}
+</style>
