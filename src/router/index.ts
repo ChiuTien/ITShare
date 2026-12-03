@@ -12,6 +12,7 @@ import HomePage from '../views/HomePage.vue';
 import DemandesPage from '../views/DemandesPage.vue';
 import DemandesRecuesPage from '@/views/DemandesRecuesPage.vue';
 import DiagnosticFirestorePage from '@/views/DiagnosticFirestore.vue';
+import UploadFichierPage from '@/views/UploadFichierPage.vue';
 const routes: RouteRecordRaw[] = [
   {
     path: '/',
@@ -48,11 +49,17 @@ const routes: RouteRecordRaw[] = [
     meta: { requiresAuth: true }
   },
   {
-  path: '/groupe/:groupId',
-  name: 'GroupeDetail',
-  component: GroupeDetailPage,
-  meta: { requiresAuth: true }
-},
+    path: '/groupe/:groupId',
+    name: 'GroupeDetail',
+    component: GroupeDetailPage,
+    meta: { requiresAuth: true }
+  },,
+  {
+    path: '/groupe/:groupId/upload',
+    name: 'UploadFichier',
+    component: UploadFichierPage,
+    meta: { requiresAuth: true }
+  },
 
 ];
 

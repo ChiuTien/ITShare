@@ -85,6 +85,15 @@
             Aucun fichier n'a encore été partagé dans ce groupe.
           </p>
         </section>
+        <h3>Fichiers partagés ({{ fichiers.length }})</h3>
+        <ion-button
+            v-if="peutEnvoyer"
+            expand="block"
+            @click="$router.push(`/groupe/${groupId}/upload`)"
+            >
+            <ion-icon :icon="add" slot="start" />
+            Envoyer un fichier
+        </ion-button>
       </div>
 
       <ion-text color="danger" v-if="erreur">
@@ -97,7 +106,8 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
-
+import { add } from 'ionicons/icons';
+import { auth } from '@/services/firebase';
 import {
   IonPage,
   IonHeader,
@@ -156,7 +166,7 @@ async function chargerNomGroupe() {
     nomGroupe.value = resultat.data().nom || 'Mon groupe';
   }
 }
-
+const peutEnvoyer = ref(false);
 async function chargerMembres() {
   const membresRef = collection(
     db,
@@ -192,9 +202,39 @@ async function chargerMembres() {
     })
   );
 }
+async function verifierPermissionEnvoi() {
+  const uid = auth.currentUser?.uid;
 
+  if (!uid) {
+    peutEnvoyer.value = false;
+    return;
+  }
+
+  const membreRef = doc(
+    db,
+    'groups123',
+    groupId,
+    'membres',
+    uid
+  );
+
+  const resultat = await getDoc(membreRef);
+
+  peutEnvoyer.value = resultat.exists()
+    && resultat.data().PeutEnvoyer === true;
+
+}
 async function chargerFichiers() {
-  fichiers.value = await getFichiersGroupe(groupId);
+  try {
+    console.log('Chargement des fichiers du groupe :', groupId);
+
+    fichiers.value = await getFichiersGroupe(groupId);
+
+    console.log('Fichiers récupérés :', fichiers.value);
+  } catch (e) {
+    console.error('Erreur récupération fichiers :', e);
+    throw e;
+  }
 }
 
 async function chargerDonnees() {
@@ -205,14 +245,19 @@ async function chargerDonnees() {
     await Promise.all([
       chargerNomGroupe(),
       chargerMembres(),
-      chargerFichiers()
+      chargerFichiers(),
+      verifierPermissionEnvoi()
     ]);
-  } catch (e) {
+    } catch (e: any) {
     console.error('Erreur de chargement du groupe :', e);
-    erreur.value = 'Impossible de charger les informations du groupe.';
-  } finally {
+
+    console.error('Code erreur :', e.code);
+    console.error('Message erreur :', e.message);
+
+    erreur.value = `Erreur : ${e.code || ''} - ${e.message || 'Erreur inconnue'}`;
+    } finally {
     chargement.value = false;
-  }
+    }
 }
 
 function formaterTaille(taille: number): string {

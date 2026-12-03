@@ -5,7 +5,8 @@ import {
   serverTimestamp,
   getDocs,
   orderBy,
-  query
+  query,
+  getDoc
 } from 'firebase/firestore';
 import { auth, db } from './firebase';
 import { supabase } from './supabase';
@@ -43,6 +44,24 @@ export async function partagerFichier(
   if (!groupId.trim()) {
     throw new Error('Identifiant du groupe invalide.');
   }
+  // Vérifier les permissions du membre dans le groupe
+    const membreRef = doc(
+    db,
+    'groups123',
+    groupId,
+    'membres',
+    utilisateur.uid
+    );
+
+    const membreSnapshot = await getDoc(membreRef);
+
+    if (!membreSnapshot.exists()) {
+    throw new Error('Vous ne faites pas partie de ce groupe.');
+    }
+
+    if (membreSnapshot.data().PeutEnvoyer !== true) {
+    throw new Error('Vous n’avez pas la permission d’envoyer des fichiers.');
+    }
 
   if (!fichier) {
     throw new Error('Aucun fichier sélectionné.');

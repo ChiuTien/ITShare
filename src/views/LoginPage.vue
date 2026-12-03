@@ -88,7 +88,6 @@ import {
   type User,
 } from 'firebase/auth';
 import { auth } from '@/services/firebase'; // adapte le chemin si ton fichier est ailleurs
-
 const router = useRouter();
 
 const email = ref('');
