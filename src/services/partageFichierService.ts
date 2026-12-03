@@ -1,3 +1,4 @@
+import { FunctionsHttpError } from '@supabase/supabase-js';
 import {
   collection,
   doc,
@@ -8,10 +9,54 @@ import {
   query,
   getDoc
 } from 'firebase/firestore';
+
 import { auth, db } from './firebase';
 import { supabase } from './supabase';
 
 const BUCKET_NAME = 'ITShare_bucket';
+
+async function messageErreurFonction(error: unknown): Promise<string> {
+  if (error instanceof FunctionsHttpError) {
+    let responseText = '';
+
+    try {
+      responseText = await error.context.clone().text();
+      const body: unknown = JSON.parse(responseText);
+      let detail: unknown;
+
+      if (typeof body === 'object' && body !== null) {
+        if ('error' in body && typeof body.error === 'string') {
+          detail = body.error;
+        } else if ('message' in body && typeof body.message === 'string') {
+          detail = body.message;
+        }
+      }
+
+      if (typeof detail === 'string') {
+        return `${detail} (HTTP ${error.context.status})`;
+      }
+    } catch (parseError) {
+      if (!(parseError instanceof SyntaxError)) {
+        throw parseError;
+      }
+    }
+
+    if (responseText.trim()) {
+      return `HTTP ${error.context.status}: ${responseText}`;
+    }
+    return `HTTP ${error.context.status}: ${error.message}`;
+  }
+
+  return error instanceof Error ? error.message : 'Erreur inconnue.';
+}
+
+interface UrlUploadFichier {
+  cheminStockage: string;
+  token: string;
+}
+interface UrlDownloadFichier {
+  url: string;
+}
 
 export interface FichierPartage {
   id: string;
@@ -77,22 +122,40 @@ export async function partagerFichier(
 
   const nouveauFichierRef = doc(fichiersRef);
 
-  // 2. Générer un chemin unique dans Supabase
+  // 2. Demander une URL d'upload après vérification côté serveur.
   const extension = fichier.name.includes('.')
     ? fichier.name.split('.').pop()!.toLowerCase()
     : '';
 
-  const identifiantUnique = crypto.randomUUID();
+  const firebaseToken = await utilisateur.getIdToken();
+  const { data: upload, error: erreurPreparation } =
+    await supabase.functions.invoke<UrlUploadFichier>('storage-upload', {
+      body: {
+        action: 'create-upload',
+        groupId,
+        extension
+      },
+      headers: {
+        Authorization: `Bearer ${firebaseToken}`
+      }
+    });
 
-  const cheminStockage =
-    `${groupId}/${identifiantUnique}${extension ? '.' + extension : ''}`;
+  if (erreurPreparation) {
+    throw new Error(
+      `Impossible de préparer l'envoi du fichier : ${await messageErreurFonction(erreurPreparation)}`,
+      { cause: erreurPreparation }
+    );
+  }
+
+  if (!upload) {
+    throw new Error("La fonction d'upload n'a retourné aucun jeton.");
+  }
 
   // 3. Envoyer le fichier dans Supabase
   const { error: erreurUpload } = await supabase.storage
     .from(BUCKET_NAME)
-    .upload(cheminStockage, fichier, {
-      cacheControl: '3600',
-      upsert: false
+    .uploadToSignedUrl(upload.cheminStockage, upload.token, fichier, {
+      cacheControl: '3600'
     });
 
   if (erreurUpload) {
@@ -110,7 +173,7 @@ export async function partagerFichier(
       extension: extension,
       taille: fichier.size,
       typeMime: fichier.type || 'application/octet-stream',
-      cheminStockage: cheminStockage,
+      cheminStockage: upload.cheminStockage,
       uidEmetteur: utilisateur.uid,
       date_envoie: serverTimestamp()
     });
@@ -120,12 +183,35 @@ export async function partagerFichier(
   } catch (erreur) {
 
     // Si Firestore échoue, supprimer le fichier déjà envoyé
-    await supabase.storage
-      .from(BUCKET_NAME)
-      .remove([cheminStockage]);
+    try {
+      const { error: erreurNettoyage } =
+        await supabase.functions.invoke('storage-upload', {
+          body: {
+            action: 'delete-orphan',
+            cheminStockage: upload.cheminStockage
+          },
+          headers: {
+            Authorization: `Bearer ${firebaseToken}`
+          }
+        });
 
+      if (erreurNettoyage) {
+        throw erreurNettoyage;
+      }
+    } catch (erreurNettoyage) {
+      console.error('Échec du nettoyage du fichier Supabase :', erreurNettoyage);
+      throw new Error(
+        'Le fichier a été envoyé, mais son enregistrement Firestore a échoué et le fichier temporaire n’a pas pu être supprimé.',
+        { cause: erreurNettoyage }
+      );
+    }
+
+    const detailErreur = erreur instanceof Error
+      ? ` ${erreur.message}`
+      : '';
     throw new Error(
-      'Le fichier a été envoyé, mais ses informations n\'ont pas pu être enregistrées dans Firestore.'
+      `Le fichier a été envoyé, mais ses informations n'ont pas pu être enregistrées dans Firestore.${detailErreur}`,
+      { cause: erreur }
     );
   }
 }
@@ -166,4 +252,82 @@ export async function getFichiersGroupe(
   );
 
   return fichiers;
+}
+
+/**
+ * Télécharger un fichier partagé depuis Supabase.
+ * L'accès est accordé par une URL temporaire.
+ */
+export async function telechargerFichierPartage(
+  groupId: string,
+  fichier: FichierPartage
+): Promise<void> {
+
+  const utilisateur = auth.currentUser;
+
+  if (!utilisateur) {
+    throw new Error('Vous devez être connecté pour télécharger un fichier.');
+  }
+
+  if (!groupId.trim() || !fichier.cheminStockage) {
+    throw new Error('Informations du fichier invalides.');
+  }
+
+  // Récupérer le token Firebase
+  const firebaseToken = await utilisateur.getIdToken();
+
+  // Demander une URL temporaire à notre Edge Function
+  const { data, error } =
+    await supabase.functions.invoke<UrlDownloadFichier>(
+      'storage-upload',
+      {
+        body: {
+        action: 'create-download',
+        groupId,
+        fichierId: fichier.id,
+        cheminStockage: fichier.cheminStockage
+        },
+        headers: {
+          Authorization: `Bearer ${firebaseToken}`
+        }
+      }
+    );
+
+  if (error) {
+    throw new Error(
+      `Impossible de préparer le téléchargement : ${
+        await messageErreurFonction(error)
+      }`
+    );
+  }
+
+  if (!data?.url) {
+    throw new Error('Aucune URL de téléchargement reçue.');
+  }
+
+  // Récupérer le contenu du fichier
+  const response = await fetch(data.url);
+
+  if (!response.ok) {
+    throw new Error('Impossible de récupérer le fichier depuis Supabase.');
+  }
+
+  const blob = await response.blob();
+
+  // Créer un lien de téléchargement
+  const urlLocale = URL.createObjectURL(blob);
+
+  const lien = document.createElement('a');
+  lien.href = urlLocale;
+  lien.download = fichier.nom;
+
+  document.body.appendChild(lien);
+  lien.click();
+
+  document.body.removeChild(lien);
+
+  // Libérer la mémoire
+  setTimeout(() => {
+    URL.revokeObjectURL(urlLocale);
+  }, 1000);
 }

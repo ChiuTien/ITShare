@@ -1,0 +1,4 @@
+project_id = "kkrwpwdwawjhkimwpeqb"
+
+[functions.storage-upload]
+verify_jwt = false

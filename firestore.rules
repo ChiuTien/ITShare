@@ -22,6 +22,17 @@ service cloud.firestore {
       );
     }
 
+    function membreDuGroupe(groupId) {
+      return estConnecte()
+        && exists(/databases/$(database)/documents/groups123/$(groupId)/membres/$(request.auth.uid));
+    }
+
+    function peutEnvoyerFichiers(groupId) {
+      let membrePath = /databases/$(database)/documents/groups123/$(groupId)/membres/$(request.auth.uid);
+      return membreDuGroupe(groupId)
+        && get(membrePath).data.get('PeutEnvoyer', false) == true;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }
@@ -39,7 +50,14 @@ service cloud.firestore {
         && resource.data.uidCreateur == request.auth.uid;
 
       match /membres/{memberUid} {
-        allow read: if estConnecte() && request.auth.uid == memberUid;
+        allow read: if estConnecte()
+          && (request.auth.uid == memberUid || membreDuGroupe(groupId));
+      }
+
+      match /fichiers/{fileId} {
+        allow read: if membreDuGroupe(groupId);
+        allow create: if peutEnvoyerFichiers(groupId)
+          && request.resource.data.uidEmetteur == request.auth.uid;
       }
 
       match /members/{memberUid} {

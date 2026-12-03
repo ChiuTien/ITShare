@@ -63,27 +63,71 @@
         </section>
 
         <!-- SECTION FICHIERS -->
+        <!-- SECTION FICHIERS -->
         <section v-if="sectionActive === 'fichiers'">
-          <h3>Fichiers partagés ({{ fichiers.length }})</h3>
 
-          <ion-card v-for="fichier in fichiers" :key="fichier.id">
+        <h3>Fichiers partagés ({{ fichiers.length }})</h3>
+
+        <!-- Bouton d'envoi réservé aux membres autorisés -->
+        <ion-button
+            v-if="peutEnvoyer"
+            expand="block"
+            @click="$router.push(`/groupe/${groupId}/upload`)"
+        >
+            Envoyer un fichier
+        </ion-button>
+
+        <!-- Liste des fichiers -->
+        <ion-card
+            v-for="fichier in fichiers"
+            :key="fichier.id"
+        >
             <ion-card-content>
-              <h2>{{ fichier.nom }}</h2>
 
-              <p v-if="fichier.description">
+            <h2>{{ fichier.nom }}</h2>
+
+            <p v-if="fichier.description">
                 {{ fichier.description }}
-              </p>
+            </p>
 
-              <p>Format : {{ fichier.extension }}</p>
-              <p>Taille : {{ formaterTaille(fichier.taille) }}</p>
-              <p>Envoyé par : {{ fichier.uidEmetteur }}</p>
-              <p>Date : {{ formaterDate(fichier.date_envoie) }}</p>
+            <p>Format : {{ fichier.extension }}</p>
+
+            <p>
+                Taille : {{ formaterTaille(fichier.taille) }}
+            </p>
+
+            <p>Envoyé par : {{ fichier.uidEmetteur }}</p>
+
+            <p>
+                Date : {{ formaterDate(fichier.date_envoie) }}
+            </p>
+
+            <!-- Bouton de téléchargement -->
+            <ion-button
+                expand="block"
+                :disabled="telechargementsEnCours.includes(fichier.id)"
+                @click="telecharger(fichier)"
+            >
+                <ion-spinner
+                v-if="telechargementsEnCours.includes(fichier.id)"
+                name="crescent"
+                />
+
+                <span v-else>
+                Télécharger
+                </span>
+            </ion-button>
+
             </ion-card-content>
-          </ion-card>
+        </ion-card>
 
-          <p v-if="fichiers.length === 0" class="message-vide">
+        <p
+            v-if="fichiers.length === 0"
+            class="message-vide"
+        >
             Aucun fichier n'a encore été partagé dans ce groupe.
-          </p>
+        </p>
+
         </section>
         <h3>Fichiers partagés ({{ fichiers.length }})</h3>
         <ion-button
@@ -134,7 +178,9 @@ import {
 
 import { db } from '@/services/firebase';
 import { getFichiersGroupe } from '@/services/partageFichierService';
-
+import {
+  telechargerFichierPartage
+} from '@/services/partageFichierService';
 import type { FichierPartage } from '@/services/partageFichierService';
 
 interface MembreGroupe {
@@ -177,30 +223,18 @@ async function chargerMembres() {
 
   const resultat = await getDocs(membresRef);
 
-  membres.value = await Promise.all(
-    resultat.docs.map(async (documentMembre) => {
-      const donneesMembre = documentMembre.data();
+  membres.value = resultat.docs.map((documentMembre) => {
+    const donneesMembre = documentMembre.data();
 
-      // Récupération du profil de l'utilisateur
-      const utilisateurRef = doc(
-        db,
-        'users123',
-        documentMembre.id
-      );
-
-      const utilisateur = await getDoc(utilisateurRef);
-      const profil = utilisateur.exists() ? utilisateur.data() : {};
-
-      return {
-        uid: documentMembre.id,
-        nom: profil.nom || donneesMembre.nom || 'Utilisateur',
-        email: profil.email || donneesMembre.email || '',
-        role: donneesMembre.role || '',
-        PeutEnvoyer: donneesMembre.PeutEnvoyer === true,
-        PeutGererDemande: donneesMembre.PeutGererDemande === true
-      };
-    })
-  );
+    return {
+      uid: documentMembre.id,
+      nom: donneesMembre.nom || 'Utilisateur',
+      email: donneesMembre.email || '',
+      role: donneesMembre.role || '',
+      PeutEnvoyer: donneesMembre.PeutEnvoyer === true,
+      PeutGererDemande: donneesMembre.PeutGererDemande === true
+    };
+  });
 }
 async function verifierPermissionEnvoi() {
   const uid = auth.currentUser?.uid;
@@ -273,7 +307,35 @@ function formaterTaille(taille: number): string {
 
   return `${(taille / (1024 * 1024)).toFixed(2)} Mo`;
 }
+const telechargementsEnCours = ref<string[]>([]);
 
+async function telecharger(fichier: FichierPartage) {
+
+  if (telechargementsEnCours.value.includes(fichier.id)) {
+    return;
+  }
+
+  try {
+    telechargementsEnCours.value.push(fichier.id);
+
+    erreur.value = '';
+
+    await telechargerFichierPartage(groupId, fichier);
+
+  } catch (e: any) {
+
+    console.error('Erreur de téléchargement :', e);
+
+    erreur.value = e.message || 'Impossible de télécharger le fichier.';
+
+  } finally {
+
+    telechargementsEnCours.value =
+      telechargementsEnCours.value.filter(
+        id => id !== fichier.id
+      );
+  }
+}
 function formaterDate(date: any): string {
   if (!date) return 'Date inconnue';
 
