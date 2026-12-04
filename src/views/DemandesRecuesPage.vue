@@ -234,21 +234,21 @@ async function traiterDemande(
   }
 }
 
-function couleurStatut(status: string): string {
-  switch (status) {
-    case 'EN_ATTENTE':
-      return 'warning';
+// function couleurStatut(status: string): string {
+//   switch (status) {
+//     case 'EN_ATTENTE':
+//       return 'warning';
 
-    case 'ACCEPTEE':
-      return 'success';
+//     case 'ACCEPTEE':
+//       return 'success';
 
-    case 'REFUSEE':
-      return 'danger';
+//     case 'REFUSEE':
+//       return 'danger';
 
-    default:
-      return 'medium';
-  }
-}
+//     default:
+//       return 'medium';
+//   }
+// }
 
 // Mapping purement cosmétique pour les classes CSS de la pastille
 function getStatusClass(status: string): string {

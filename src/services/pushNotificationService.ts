@@ -1,3 +1,10 @@
+import { Capacitor, type PluginListenerHandle } from '@capacitor/core';
+import {
+  PushNotifications,
+  type ActionPerformed,
+  type PushNotificationSchema,
+  type Token
+} from '@capacitor/push-notifications';
 import {
   deleteDoc,
   doc,
@@ -117,4 +124,93 @@ export async function ecouterNotificationsWeb(
       payload.data?.route ?? '/'
     );
   });
+}
+
+export async function activerNotificationsNatives(): Promise<string> {
+  const user = auth.currentUser;
+  const platform = Capacitor.getPlatform();
+
+  if (!user) {
+    throw new Error('Connecte-toi pour activer les notifications.');
+  }
+  if (!Capacitor.isNativePlatform() || (platform !== 'android' && platform !== 'ios')) {
+    throw new Error('Cette fonction est réservée à l’application Android/iOS.');
+  }
+
+  let permission = await PushNotifications.checkPermissions();
+  if (permission.receive !== 'granted') {
+    permission = await PushNotifications.requestPermissions();
+  }
+  if (permission.receive !== 'granted') {
+    throw new Error('L’autorisation des notifications a été refusée.');
+  }
+
+  if (Capacitor.getPlatform() === 'android') {
+    await PushNotifications.createChannel({
+      id: 'itshare-fichiers',
+      name: 'Fichiers partagés',
+      description: 'Notifications des nouveaux fichiers dans vos groupes',
+      importance: 4
+    });
+  }
+
+  let registrationListener: PluginListenerHandle | undefined;
+  let errorListener: PluginListenerHandle | undefined;
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+
+  try {
+    let resolveToken!: (token: string) => void;
+    let rejectToken!: (error: Error) => void;
+    const tokenPromise = new Promise<string>((resolve, reject) => {
+      resolveToken = resolve;
+      rejectToken = reject;
+    });
+
+    [registrationListener, errorListener] = await Promise.all([
+      PushNotifications.addListener('registration', (registration: Token) => {
+        void enregistrerJetonPush(user.uid, registration.value, platform)
+          .then(() => resolveToken(registration.value), rejectToken);
+      }),
+      PushNotifications.addListener('registrationError', (error) => {
+        rejectToken(new Error(error.error));
+      })
+    ]);
+
+    await PushNotifications.register();
+
+    const delaiMaximum = new Promise<never>((_, reject) => {
+      timeout = setTimeout(
+        () => reject(new Error('Délai dépassé lors de la récupération du jeton push.')),
+        30000
+      );
+    });
+
+    return await Promise.race([tokenPromise, delaiMaximum]);
+  } finally {
+    if (timeout) {
+      clearTimeout(timeout);
+    }
+    await Promise.all([
+      registrationListener?.remove(),
+      errorListener?.remove()
+    ]);
+  }
+}
+
+export async function ecouterNotificationsNatives(
+  onReceived: (notification: PushNotificationSchema) => void,
+  onOpened: (action: ActionPerformed) => void
+): Promise<() => Promise<void>> {
+  if (!Capacitor.isNativePlatform()) {
+    throw new Error('Cette fonction est réservée à l’application Android/iOS.');
+  }
+
+  const listeners = await Promise.all([
+    PushNotifications.addListener('pushNotificationReceived', onReceived),
+    PushNotifications.addListener('pushNotificationActionPerformed', onOpened)
+  ]);
+
+  return async () => {
+    await Promise.all(listeners.map((listener) => listener.remove()));
+  };
 }

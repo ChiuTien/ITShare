@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "319138517435",
+    "project_id": "partagefichier-70b3b",
+    "storage_bucket": "partagefichier-70b3b.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:319138517435:android:a08e16a25f566b2be1f49e",
+        "android_client_info": {
+          "package_name": "com.itu.itshare"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "319138517435-pg2b9encthutrti2idtlseshdanu7ih5.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCDJR5WTIOXZqOjFRMZF1WhkX9pZd56xlQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "319138517435-pg2b9encthutrti2idtlseshdanu7ih5.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
