@@ -50,11 +50,7 @@
               <span class="count-pill">{{ membres.length }}</span>
             </div>
 
-            <div
-              v-for="membre in membres"
-              :key="membre.uid"
-              class="member-card"
-            >
+            <div v-for="membre in membres" :key="membre.uid" class="member-card">
               <div class="member-top">
                 <div class="member-avatar">
                   {{ (membre.nom || 'U').charAt(0).toUpperCase() }}
@@ -69,20 +65,14 @@
               <div class="member-perms">
                 <div class="perm">
                   <span class="perm-label">Peut envoyer</span>
-                  <span
-                    class="perm-value"
-                    :class="membre.PeutEnvoyer ? 'on' : 'off'"
-                  >
+                  <span class="perm-value" :class="membre.PeutEnvoyer ? 'on' : 'off'">
                     <span class="dot"></span>
                     {{ membre.PeutEnvoyer ? 'Oui' : 'Non' }}
                   </span>
                 </div>
                 <div class="perm">
                   <span class="perm-label">Peut gérer les demandes</span>
-                  <span
-                    class="perm-value"
-                    :class="membre.PeutGererDemande ? 'on' : 'off'"
-                  >
+                  <span class="perm-value" :class="membre.PeutGererDemande ? 'on' : 'off'">
                     <span class="dot"></span>
                     {{ membre.PeutGererDemande ? 'Oui' : 'Non' }}
                   </span>
@@ -116,11 +106,7 @@
               Envoyer un fichier
             </ion-button>
 
-            <div
-              v-for="fichier in fichiers"
-              :key="fichier.id"
-              class="file-card"
-            >
+            <div v-for="fichier in fichiers" :key="fichier.id" class="file-card">
               <div class="file-top">
                 <div class="file-icon">
                   <ion-icon :icon="documentOutline" />
@@ -158,13 +144,22 @@
                 :disabled="telechargementsEnCours.includes(fichier.id)"
                 @click="telecharger(fichier)"
               >
-                <ion-spinner
-                  v-if="telechargementsEnCours.includes(fichier.id)"
-                  name="crescent"
-                  size="small"
-                />
+                <ion-spinner v-if="telechargementsEnCours.includes(fichier.id)" name="crescent" size="small" />
                 <span v-else>Télécharger</span>
               </ion-button>
+              <div v-if="telechargementsEnCours.includes(fichier.id)" class="download-progress">
+                <ion-progress-bar
+                  :type="progressionTelechargements[fichier.id] === null ? 'indeterminate' : 'determinate'"
+                  :value="(progressionTelechargements[fichier.id] ?? 0) / 100"
+                />
+                <span>
+                  {{
+                    progressionTelechargements[fichier.id] === null
+                      ? 'Téléchargement en cours…'
+                      : `${progressionTelechargements[fichier.id]} %`
+                  }}
+                </span>
+              </div>
             </div>
 
             <div v-if="fichiers.length === 0" class="empty-state">
@@ -205,22 +200,16 @@ import {
   IonSpinner,
   IonButton,
   IonIcon,
-  onIonViewWillEnter
+  IonProgressBar,
+  onIonViewWillEnter,
 } from '@ionic/vue';
 
-import {
-  collection,
-  doc,
-  getDoc,
-  getDocs
-} from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs } from 'firebase/firestore';
 
 import { db } from '@/services/firebase';
 import { getNomsPublicsUtilisateurs } from '@/services/profilService';
 import { getFichiersGroupe } from '@/services/partageFichierService';
-import {
-  telechargerFichierPartage
-} from '@/services/partageFichierService';
+import { telechargerFichierPartage } from '@/services/partageFichierService';
 import type { FichierPartage } from '@/services/partageFichierService';
 
 interface MembreGroupe {
@@ -243,6 +232,8 @@ const fichiers = ref<FichierPartage[]>([]);
 const chargement = ref(true);
 const erreur = ref('');
 const peutEnvoyer = ref(false);
+const telechargementsEnCours = ref<string[]>([]);
+const progressionTelechargements = ref<Record<string, number | null>>({});
 
 async function chargerNomGroupe() {
   const groupeRef = doc(db, 'groups123', groupId);
@@ -258,12 +249,10 @@ async function chargerMembres() {
   const resultat = await getDocs(membresRef);
   const documents = resultat.docs.map((documentMembre) => ({
     uid: documentMembre.id,
-    donnees: documentMembre.data()
+    donnees: documentMembre.data(),
   }));
   const nomsPublics = await getNomsPublicsUtilisateurs(
-    documents
-      .filter(({ donnees }) => !donnees.nom)
-      .map(({ uid }) => uid)
+    documents.filter(({ donnees }) => !donnees.nom).map(({ uid }) => uid),
   );
 
   membres.value = documents.map(({ uid, donnees }) => {
@@ -273,7 +262,7 @@ async function chargerMembres() {
       email: donnees.email || '',
       role: donnees.role || '',
       PeutEnvoyer: donnees.PeutEnvoyer === true,
-      PeutGererDemande: donnees.PeutGererDemande === true
+      PeutGererDemande: donnees.PeutGererDemande === true,
     };
   });
 }
@@ -289,8 +278,7 @@ async function verifierPermissionEnvoi() {
   const membreRef = doc(db, 'groups123', groupId, 'membres', uid);
   const resultat = await getDoc(membreRef);
 
-  peutEnvoyer.value = resultat.exists()
-    && resultat.data().PeutEnvoyer === true;
+  peutEnvoyer.value = resultat.exists() && resultat.data().PeutEnvoyer === true;
 }
 
 async function chargerFichiers() {
@@ -309,12 +297,7 @@ async function chargerDonnees() {
   erreur.value = '';
 
   try {
-    await Promise.all([
-      chargerNomGroupe(),
-      chargerMembres(),
-      chargerFichiers(),
-      verifierPermissionEnvoi()
-    ]);
+    await Promise.all([chargerNomGroupe(), chargerMembres(), chargerFichiers(), verifierPermissionEnvoi()]);
   } catch (e: any) {
     console.error('Erreur de chargement du groupe :', e);
     console.error('Code erreur :', e.code);
@@ -336,8 +319,6 @@ function formaterTaille(taille: number): string {
   return `${(taille / (1024 * 1024)).toFixed(2)} Mo`;
 }
 
-const telechargementsEnCours = ref<string[]>([]);
-
 async function telecharger(fichier: FichierPartage) {
   if (telechargementsEnCours.value.includes(fichier.id)) {
     return;
@@ -346,22 +327,23 @@ async function telecharger(fichier: FichierPartage) {
   try {
     telechargementsEnCours.value.push(fichier.id);
     erreur.value = '';
-    await telechargerFichierPartage(groupId, fichier);
+    progressionTelechargements.value[fichier.id] = null;
+    await telechargerFichierPartage(groupId, fichier, (pourcentage) => {
+      progressionTelechargements.value[fichier.id] = pourcentage;
+    });
   } catch (e: any) {
     console.error('Erreur de téléchargement :', e);
     erreur.value = e.message || 'Impossible de télécharger le fichier.';
   } finally {
-    telechargementsEnCours.value =
-      telechargementsEnCours.value.filter(id => id !== fichier.id);
+    telechargementsEnCours.value = telechargementsEnCours.value.filter((id) => id !== fichier.id);
+    delete progressionTelechargements.value[fichier.id];
   }
 }
 
 function formaterDate(date: any): string {
   if (!date) return 'Date inconnue';
 
-  const valeur = typeof date.toDate === 'function'
-    ? date.toDate()
-    : new Date(date);
+  const valeur = typeof date.toDate === 'function' ? date.toDate() : new Date(date);
 
   return valeur.toLocaleString('fr-FR');
 }
@@ -853,6 +835,19 @@ onIonViewWillEnter(chargerDonnees);
   border-radius: 10px;
   font-size: 13px;
   margin: 12px 0 0;
+}
+
+.download-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  color: #6b7c8c;
+  font-size: 12px;
+}
+
+.download-progress ion-progress-bar {
+  flex: 1;
 }
 
 /* ===== Mobile ===== */

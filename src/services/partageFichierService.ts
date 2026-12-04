@@ -1,5 +1,4 @@
-import { Capacitor } from '@capacitor/core';
-import { Directory, Filesystem } from '@capacitor/filesystem';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { FunctionsHttpError } from '@supabase/supabase-js';
 import { collection, doc, setDoc, serverTimestamp, getDocs, orderBy, query, getDoc } from 'firebase/firestore';
 
@@ -8,6 +7,19 @@ import { getNomsPublicsUtilisateurs } from './profilService';
 import { supabase } from './supabase';
 
 const BUCKET_NAME = 'ITShare_bucket';
+
+interface PublicDownloadsPlugin {
+  download(options: { url: string; fileName: string }): Promise<{ downloadId: number }>;
+  getProgress(options: { downloadId: number }): Promise<{
+    state: 'pending' | 'complete' | 'failed';
+    progress?: number;
+    reason?: number;
+  }>;
+}
+
+const publicDownloads = registerPlugin<PublicDownloadsPlugin>('PublicDownloads');
+
+type ProgressionTelechargement = (pourcentage: number | null) => void;
 
 async function messageErreurFonction(error: unknown): Promise<string> {
   if (error instanceof FunctionsHttpError) {
@@ -228,7 +240,11 @@ export async function getFichiersGroupe(groupId: string): Promise<FichierPartage
  * Télécharger un fichier partagé depuis Supabase.
  * L'accès est accordé par une URL temporaire.
  */
-export async function telechargerFichierPartage(groupId: string, fichier: FichierPartage): Promise<void> {
+export async function telechargerFichierPartage(
+  groupId: string,
+  fichier: FichierPartage,
+  onProgress?: ProgressionTelechargement,
+): Promise<void> {
   const utilisateur = auth.currentUser;
 
   if (!utilisateur) {
@@ -263,28 +279,28 @@ export async function telechargerFichierPartage(groupId: string, fichier: Fichie
     throw new Error('Aucune URL de téléchargement reçue.');
   }
 
-  if (Capacitor.isNativePlatform()) {
-    const permission = await Filesystem.checkPermissions();
-    const permissionFinale =
-      permission.publicStorage === 'granted' ? permission : await Filesystem.requestPermissions();
-
-    if (permissionFinale.publicStorage !== 'granted') {
-      throw new Error('L’accès au stockage est nécessaire pour enregistrer le fichier.');
-    }
-
-    const nomFichier = fichier.nom.replace(/[\\/]/g, '_');
-    await Filesystem.mkdir({
-      path: 'ITShare',
-      directory: Directory.Documents,
-      recursive: true,
-    });
-    await Filesystem.downloadFile({
+  if (Capacitor.getPlatform() === 'android') {
+    const nomFichier = fichier.nom.replace(/[\\/:*?"<>|]/g, '_');
+    const { downloadId } = await publicDownloads.download({
       url: data.url,
-      path: `ITShare/${fichier.id}-${nomFichier}`,
-      directory: Directory.Documents,
-      recursive: true,
+      fileName: `${fichier.id}-${nomFichier}`,
     });
-    return;
+
+    while (true) {
+      const resultat = await publicDownloads.getProgress({ downloadId });
+
+      if (resultat.state === 'complete') {
+        onProgress?.(100);
+        return;
+      }
+
+      if (resultat.state === 'failed') {
+        throw new Error(`Le téléchargement a échoué (code Android ${resultat.reason ?? 'inconnu'}).`);
+      }
+
+      onProgress?.(typeof resultat.progress === 'number' ? resultat.progress : null);
+      await new Promise((resolve) => setTimeout(resolve, 750));
+    }
   }
 
   // Récupérer le contenu du fichier
