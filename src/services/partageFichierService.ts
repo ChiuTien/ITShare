@@ -273,6 +273,11 @@ export async function telechargerFichierPartage(groupId: string, fichier: Fichie
     }
 
     const nomFichier = fichier.nom.replace(/[\\/]/g, '_');
+    await Filesystem.mkdir({
+      path: 'ITShare',
+      directory: Directory.Documents,
+      recursive: true,
+    });
     await Filesystem.downloadFile({
       url: data.url,
       path: `ITShare/${fichier.id}-${nomFichier}`,
