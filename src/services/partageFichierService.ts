@@ -1,14 +1,7 @@
+import { Capacitor } from '@capacitor/core';
+import { Directory, Filesystem } from '@capacitor/filesystem';
 import { FunctionsHttpError } from '@supabase/supabase-js';
-import {
-  collection,
-  doc,
-  setDoc,
-  serverTimestamp,
-  getDocs,
-  orderBy,
-  query,
-  getDoc
-} from 'firebase/firestore';
+import { collection, doc, setDoc, serverTimestamp, getDocs, orderBy, query, getDoc } from 'firebase/firestore';
 
 import { auth, db } from './firebase';
 import { getNomsPublicsUtilisateurs } from './profilService';
@@ -76,12 +69,7 @@ export interface FichierPartage {
  * Envoyer un fichier dans Supabase
  * puis enregistrer ses informations dans Firestore.
  */
-export async function partagerFichier(
-  groupId: string,
-  fichier: File,
-  description: string
-): Promise<string> {
-
+export async function partagerFichier(groupId: string, fichier: File, description: string): Promise<string> {
   const utilisateur = auth.currentUser;
 
   if (!utilisateur) {
@@ -92,23 +80,17 @@ export async function partagerFichier(
     throw new Error('Identifiant du groupe invalide.');
   }
   // Vérifier les permissions du membre dans le groupe
-    const membreRef = doc(
-    db,
-    'groups123',
-    groupId,
-    'membres',
-    utilisateur.uid
-    );
+  const membreRef = doc(db, 'groups123', groupId, 'membres', utilisateur.uid);
 
-    const membreSnapshot = await getDoc(membreRef);
+  const membreSnapshot = await getDoc(membreRef);
 
-    if (!membreSnapshot.exists()) {
+  if (!membreSnapshot.exists()) {
     throw new Error('Vous ne faites pas partie de ce groupe.');
-    }
+  }
 
-    if (membreSnapshot.data().PeutEnvoyer !== true) {
+  if (membreSnapshot.data().PeutEnvoyer !== true) {
     throw new Error('Vous n’avez pas la permission d’envoyer des fichiers.');
-    }
+  }
 
   if (!fichier) {
     throw new Error('Aucun fichier sélectionné.');
@@ -120,38 +102,32 @@ export async function partagerFichier(
     : utilisateur.displayName || utilisateur.email?.split('@')[0] || 'Utilisateur';
 
   // 1. Préparer la référence Firestore
-  const fichiersRef = collection(
-    db,
-    'groups123',
-    groupId,
-    'fichiers'
-  );
+  const fichiersRef = collection(db, 'groups123', groupId, 'fichiers');
 
   const nouveauFichierRef = doc(fichiersRef);
 
   // 2. Demander une URL d'upload après vérification côté serveur.
-  const extension = fichier.name.includes('.')
-    ? fichier.name.split('.').pop()!.toLowerCase()
-    : '';
+  const extension = fichier.name.includes('.') ? fichier.name.split('.').pop()!.toLowerCase() : '';
 
   const firebaseToken = await utilisateur.getIdToken();
-  const { data: upload, error: erreurPreparation } =
-    await supabase.functions.invoke<UrlUploadFichier>('storage-upload', {
+  const { data: upload, error: erreurPreparation } = await supabase.functions.invoke<UrlUploadFichier>(
+    'storage-upload',
+    {
       body: {
         action: 'create-upload',
         groupId,
-        extension
+        extension,
       },
       headers: {
-        Authorization: `Bearer ${firebaseToken}`
-      }
-    });
+        Authorization: `Bearer ${firebaseToken}`,
+      },
+    },
+  );
 
   if (erreurPreparation) {
-    throw new Error(
-      `Impossible de préparer l'envoi du fichier : ${await messageErreurFonction(erreurPreparation)}`,
-      { cause: erreurPreparation }
-    );
+    throw new Error(`Impossible de préparer l'envoi du fichier : ${await messageErreurFonction(erreurPreparation)}`, {
+      cause: erreurPreparation,
+    });
   }
 
   if (!upload) {
@@ -162,18 +138,15 @@ export async function partagerFichier(
   const { error: erreurUpload } = await supabase.storage
     .from(BUCKET_NAME)
     .uploadToSignedUrl(upload.cheminStockage, upload.token, fichier, {
-      cacheControl: '3600'
+      cacheControl: '3600',
     });
 
   if (erreurUpload) {
-    throw new Error(
-      `Impossible d'envoyer le fichier : ${erreurUpload.message}`
-    );
+    throw new Error(`Impossible d'envoyer le fichier : ${erreurUpload.message}`);
   }
 
   // 4. Enregistrer les métadonnées dans Firestore
   try {
-
     await setDoc(nouveauFichierRef, {
       nom: fichier.name,
       description: description.trim(),
@@ -183,25 +156,22 @@ export async function partagerFichier(
       cheminStockage: upload.cheminStockage,
       uidEmetteur: utilisateur.uid,
       nomEmetteur,
-      date_envoie: serverTimestamp()
+      date_envoie: serverTimestamp(),
     });
 
     return nouveauFichierRef.id;
-
   } catch (erreur) {
-
     // Si Firestore échoue, supprimer le fichier déjà envoyé
     try {
-      const { error: erreurNettoyage } =
-        await supabase.functions.invoke('storage-upload', {
-          body: {
-            action: 'delete-orphan',
-            cheminStockage: upload.cheminStockage
-          },
-          headers: {
-            Authorization: `Bearer ${firebaseToken}`
-          }
-        });
+      const { error: erreurNettoyage } = await supabase.functions.invoke('storage-upload', {
+        body: {
+          action: 'delete-orphan',
+          cheminStockage: upload.cheminStockage,
+        },
+        headers: {
+          Authorization: `Bearer ${firebaseToken}`,
+        },
+      });
 
       if (erreurNettoyage) {
         throw erreurNettoyage;
@@ -210,43 +180,30 @@ export async function partagerFichier(
       console.error('Échec du nettoyage du fichier Supabase :', erreurNettoyage);
       throw new Error(
         'Le fichier a été envoyé, mais son enregistrement Firestore a échoué et le fichier temporaire n’a pas pu être supprimé.',
-        { cause: erreurNettoyage }
+        { cause: erreurNettoyage },
       );
     }
 
-    const detailErreur = erreur instanceof Error
-      ? ` ${erreur.message}`
-      : '';
+    const detailErreur = erreur instanceof Error ? ` ${erreur.message}` : '';
     throw new Error(
       `Le fichier a été envoyé, mais ses informations n'ont pas pu être enregistrées dans Firestore.${detailErreur}`,
-      { cause: erreur }
+      { cause: erreur },
     );
   }
 }
 /**
  * Récupérer tous les fichiers partagés dans un groupe.
  */
-export async function getFichiersGroupe(
-  groupId: string
-): Promise<FichierPartage[]> {
-
+export async function getFichiersGroupe(groupId: string): Promise<FichierPartage[]> {
   if (!groupId.trim()) {
     throw new Error('Identifiant du groupe invalide.');
   }
 
   // Référence vers la sous-collection fichiers du groupe
-  const fichiersRef = collection(
-    db,
-    'groups123',
-    groupId,
-    'fichiers'
-  );
+  const fichiersRef = collection(db, 'groups123', groupId, 'fichiers');
 
   // Trier les fichiers du plus récent au plus ancien
-  const requete = query(
-    fichiersRef,
-    orderBy('date_envoie', 'desc')
-  );
+  const requete = query(fichiersRef, orderBy('date_envoie', 'desc'));
 
   // Exécuter la requête
   const resultat = await getDocs(requete);
@@ -254,17 +211,14 @@ export async function getFichiersGroupe(
   // Transformer les documents Firestore en objets TypeScript
   const fichiersSansNom = resultat.docs.map((document) => ({
     id: document.id,
-    ...(document.data() as Omit<FichierPartage, 'id'>)
+    ...(document.data() as Omit<FichierPartage, 'id'>),
   }));
   const nomsPublics = await getNomsPublicsUtilisateurs(
-    fichiersSansNom
-      .filter((fichier) => !fichier.nomEmetteur)
-      .map((fichier) => fichier.uidEmetteur)
+    fichiersSansNom.filter((fichier) => !fichier.nomEmetteur).map((fichier) => fichier.uidEmetteur),
   );
   const fichiers = fichiersSansNom.map((fichier) => ({
     ...fichier,
-    nomEmetteur:
-      fichier.nomEmetteur || nomsPublics[fichier.uidEmetteur] || ''
+    nomEmetteur: fichier.nomEmetteur || nomsPublics[fichier.uidEmetteur] || '',
   }));
 
   return fichiers;
@@ -274,11 +228,7 @@ export async function getFichiersGroupe(
  * Télécharger un fichier partagé depuis Supabase.
  * L'accès est accordé par une URL temporaire.
  */
-export async function telechargerFichierPartage(
-  groupId: string,
-  fichier: FichierPartage
-): Promise<void> {
-
+export async function telechargerFichierPartage(groupId: string, fichier: FichierPartage): Promise<void> {
   const utilisateur = auth.currentUser;
 
   if (!utilisateur) {
@@ -293,32 +243,43 @@ export async function telechargerFichierPartage(
   const firebaseToken = await utilisateur.getIdToken();
 
   // Demander une URL temporaire à notre Edge Function
-  const { data, error } =
-    await supabase.functions.invoke<UrlDownloadFichier>(
-      'storage-upload',
-      {
-        body: {
-        action: 'create-download',
-        groupId,
-        fichierId: fichier.id,
-        cheminStockage: fichier.cheminStockage
-        },
-        headers: {
-          Authorization: `Bearer ${firebaseToken}`
-        }
-      }
-    );
+  const { data, error } = await supabase.functions.invoke<UrlDownloadFichier>('storage-upload', {
+    body: {
+      action: 'create-download',
+      groupId,
+      fichierId: fichier.id,
+      cheminStockage: fichier.cheminStockage,
+    },
+    headers: {
+      Authorization: `Bearer ${firebaseToken}`,
+    },
+  });
 
   if (error) {
-    throw new Error(
-      `Impossible de préparer le téléchargement : ${
-        await messageErreurFonction(error)
-      }`
-    );
+    throw new Error(`Impossible de préparer le téléchargement : ${await messageErreurFonction(error)}`);
   }
 
   if (!data?.url) {
     throw new Error('Aucune URL de téléchargement reçue.');
+  }
+
+  if (Capacitor.isNativePlatform()) {
+    const permission = await Filesystem.checkPermissions();
+    const permissionFinale =
+      permission.publicStorage === 'granted' ? permission : await Filesystem.requestPermissions();
+
+    if (permissionFinale.publicStorage !== 'granted') {
+      throw new Error('L’accès au stockage est nécessaire pour enregistrer le fichier.');
+    }
+
+    const nomFichier = fichier.nom.replace(/[\\/]/g, '_');
+    await Filesystem.downloadFile({
+      url: data.url,
+      path: `ITShare/${fichier.id}-${nomFichier}`,
+      directory: Directory.Documents,
+      recursive: true,
+    });
+    return;
   }
 
   // Récupérer le contenu du fichier
