@@ -65,6 +65,22 @@
           </ion-menu-toggle>
         </div>
 
+        <div class="menu-section">
+          <p class="section-label">Notifications</p>
+
+          <ion-item
+            button
+            class="menu-item"
+            lines="none"
+            @click="activerNotifications"
+          >
+            <div class="item-icon icon-cyan">
+              <ion-icon :icon="notificationsOutline" />
+            </div>
+            <ion-label>Activer les notifications</ion-label>
+          </ion-item>
+        </div>
+
         <!-- Footer / signature -->
         <div class="menu-footer">
           <div class="footer-badge">ITShare</div>
@@ -88,22 +104,47 @@ import {
   IonItem,
   IonIcon,
   IonLabel,
-  IonMenuToggle
+  IonMenuToggle,
+  alertController
 } from '@ionic/vue';
 
 import {
   peopleOutline,
   mailOutline,
-  mailUnreadOutline
+  mailUnreadOutline,
+  notificationsOutline
 } from 'ionicons/icons';
 
 import { auth } from '@/services/firebase';
+import { activerNotificationsNatives } from '@/services/pushNotificationService';
 
 const isAuthenticated = ref(false);
 
 onAuthStateChanged(auth, (user) => {
   isAuthenticated.value = !!user;
 });
+
+async function activerNotifications() {
+  try {
+    await activerNotificationsNatives();
+    const alert = await alertController.create({
+      header: 'Notifications activées',
+      message: 'Tu recevras une notification lorsqu’un membre partagera un fichier dans un de tes groupes.',
+      buttons: ['OK']
+    });
+    await alert.present();
+  } catch (error) {
+    console.error('Erreur lors de l’activation des notifications :', error);
+    const alert = await alertController.create({
+      header: 'Activation impossible',
+      message: error instanceof Error
+        ? error.message
+        : 'Impossible d’activer les notifications.',
+      buttons: ['OK']
+    });
+    await alert.present();
+  }
+}
 </script>
 
 <style scoped>
