@@ -18,6 +18,7 @@ import { onAuthStateChanged } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
 
 import { auth, db } from '@/services/firebase';
+import { publierNomUtilisateur } from '@/services/profilService';
 
 interface Utilisateur {
   nom: string;
@@ -42,16 +43,23 @@ onMounted(() => {
 
       if (userSnap.exists()) {
         const data = userSnap.data();
+        const nom = data.nom || user.email || 'Utilisateur';
 
         utilisateur.value = {
-          nom: data.nom || user.email || 'Utilisateur',
+          nom,
           email: data.email || user.email || ''
         };
+
+        await synchroniserNomPublic(user.uid, nom);
       } else {
+        const nom = user.displayName || user.email || 'Utilisateur';
+
         utilisateur.value = {
-          nom: user.displayName || user.email || 'Utilisateur',
+          nom,
           email: user.email || ''
         };
+
+        await synchroniserNomPublic(user.uid, nom);
       }
 
     } catch (error) {
@@ -64,6 +72,14 @@ onMounted(() => {
     }
   });
 });
+
+async function synchroniserNomPublic(uid: string, nom: string) {
+  try {
+    await publierNomUtilisateur(uid, nom);
+  } catch (error) {
+    console.error('Erreur de publication du nom utilisateur :', error);
+  }
+}
 
 onUnmounted(() => {
   if (unsubscribe) {

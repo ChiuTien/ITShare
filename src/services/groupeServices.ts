@@ -3,7 +3,8 @@ import {
   doc,
   getDoc,
   getDocs,
-  runTransaction
+  serverTimestamp,
+  writeBatch
 } from 'firebase/firestore';
 
 import { getMesDemandes } from './demandeAdhesionService';
@@ -26,6 +27,48 @@ async function getMembre(groupeID: string, uid: string) {
 function peutGererDemandes(membreData: Record<string, unknown>): boolean {
   return membreData.PeutGererDemande === true ||
     membreData.PeutGererDemandes === true;
+}
+
+/**
+ * Créer un groupe et ajouter son créateur comme membre gestionnaire.
+ */
+export async function creerGroupe(
+  uid: string,
+  nom: string,
+  description: string
+): Promise<string> {
+  const nomNormalise = nom.trim();
+  const descriptionNormalisee = description.trim();
+
+  if (!nomNormalise) {
+    throw new Error('Le nom du groupe est obligatoire.');
+  }
+
+  if (!descriptionNormalisee) {
+    throw new Error('La description du groupe est obligatoire.');
+  }
+
+  const groupeRef = doc(collection(db, 'groups123'));
+  const membreRef = doc(db, 'groups123', groupeRef.id, 'membres', uid);
+  const batch = writeBatch(db);
+
+  batch.set(groupeRef, {
+    nom: nomNormalise,
+    description: descriptionNormalisee,
+    date_creation: serverTimestamp(),
+    uidCreateur: uid
+  });
+
+  batch.set(membreRef, {
+    role: 'EMETTEUR',
+    PeutEnvoyer: true,
+    PeutGererDemande: true,
+    date_entree: serverTimestamp()
+  });
+
+  await batch.commit();
+
+  return groupeRef.id;
 }
 
 /**

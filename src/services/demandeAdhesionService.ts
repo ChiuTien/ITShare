@@ -13,10 +13,7 @@ import {
 import { db } from './firebase';
 
 import type { DemandeAdhesion } from '@/types/firestore';
-import {
-  StatutDemande,
-  RoleMembre
-} from '@/types/firestore';
+import { StatutDemande } from '@/types/firestore';
 
 
 /**
@@ -146,30 +143,20 @@ export async function getDemandesRecues(
 
   const snapshot = await getDocs(q);
 
-  const demandes = await Promise.all(
-    snapshot.docs.map(async (document) => {
+  const demandes = snapshot.docs.map((document) => {
+    const data = document.data();
 
-      const data = document.data();
-
-      // Récupérer le profil du demandeur
-      const userRef = doc(db, 'users123', data.userId);
-      const userSnap = await getDoc(userRef);
-
-      // Priorité au nom du profil
-      const nomDemandeur = userSnap.exists()
-        ? userSnap.data().nom
-        : data.nomDemandeur || 'Utilisateur inconnu';
-
-      return {
-        id: document.id,
-        userId: data.userId,
-        groupId: data.groupId,
-        status: data.status as StatutDemande,
-        date_envoie: data.date_envoie,
-        nomDemandeur
-      };
-    })
-  );
+    return {
+      id: document.id,
+      userId: data.userId,
+      groupId: data.groupId,
+      status: data.status as StatutDemande,
+      date_envoie: data.date_envoie,
+      nomDemandeur: typeof data.nomDemandeur === 'string'
+        ? data.nomDemandeur
+        : 'Utilisateur inconnu'
+    };
+  });
 
   return demandes;
 }
@@ -248,6 +235,7 @@ export async function accepterDemande(
       role: 'RECEPTEUR',
       PeutEnvoyer: false,
       PeutGererDemande: false,
+      demandeId: demandeID,
       date_entree: serverTimestamp()
     });
 

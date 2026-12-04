@@ -33,6 +33,16 @@ service cloud.firestore {
         && get(membrePath).data.get('PeutEnvoyer', false) == true;
     }
 
+    function demandeAccepteePourMembre(groupId, memberUid, demandeId) {
+      let demande = getAfter(
+        /databases/$(database)/documents/demande_adhesion/$(demandeId)
+      ).data;
+      return demande.groupId == groupId
+        && demande.userId == memberUid
+        && demande.status == 'ACCEPTEE'
+        && demande.traitePar == request.auth.uid;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }
@@ -40,6 +50,29 @@ service cloud.firestore {
     match /users123/{userId} {
       allow read, create, update: if estConnecte()
         && request.auth.uid == userId;
+
+      match /pushTokens/{tokenId} {
+        allow read, delete: if estConnecte()
+          && request.auth.uid == userId;
+        allow create, update: if estConnecte()
+          && request.auth.uid == userId
+          && request.resource.data.keys().hasOnly([
+            'token',
+            'platform',
+            'updatedAt'
+          ])
+          && request.resource.data.token is string
+          && request.resource.data.platform in ['web', 'android', 'ios'];
+      }
+    }
+
+    match /users_public/{userId} {
+      allow read: if estConnecte();
+      allow create, update: if estConnecte()
+        && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly(['nom'])
+        && request.resource.data.nom is string
+        && request.resource.data.nom.size() > 0;
     }
 
     match /groups123/{groupId} {
@@ -52,6 +85,30 @@ service cloud.firestore {
       match /membres/{memberUid} {
         allow read: if estConnecte()
           && (request.auth.uid == memberUid || membreDuGroupe(groupId));
+        allow create: if estConnecte()
+          && (
+            (
+              request.auth.uid == memberUid
+              && getAfter(
+                /databases/$(database)/documents/groups123/$(groupId)
+              ).data.uidCreateur == request.auth.uid
+              && request.resource.data.role == 'EMETTEUR'
+              && request.resource.data.PeutEnvoyer == true
+              && request.resource.data.PeutGererDemande == true
+            )
+            || (
+              peutGererGroupe(groupId)
+              && request.resource.data.role == 'RECEPTEUR'
+              && request.resource.data.PeutEnvoyer == false
+              && request.resource.data.PeutGererDemande == false
+              && request.resource.data.demandeId is string
+              && demandeAccepteePourMembre(
+                groupId,
+                memberUid,
+                request.resource.data.demandeId
+              )
+            )
+          );
       }
 
       match /fichiers/{fileId} {
@@ -72,6 +129,16 @@ service cloud.firestore {
 
       allow create: if estConnecte()
         && request.resource.data.userId == request.auth.uid;
+
+      allow update: if estConnecte()
+        && peutGererGroupe(resource.data.groupId)
+        && resource.data.status == 'EN_ATTENTE'
+        && request.resource.data.status in ['ACCEPTEE', 'REFUSEE']
+        && request.resource.data.groupId == resource.data.groupId
+        && request.resource.data.userId == resource.data.userId
+        && request.resource.data.traitePar == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['status', 'date_acceptation', 'date_refus', 'traitePar']);
     }
   }
 }

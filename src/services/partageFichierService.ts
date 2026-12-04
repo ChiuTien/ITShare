@@ -11,6 +11,7 @@ import {
 } from 'firebase/firestore';
 
 import { auth, db } from './firebase';
+import { getNomsPublicsUtilisateurs } from './profilService';
 import { supabase } from './supabase';
 
 const BUCKET_NAME = 'ITShare_bucket';
@@ -67,6 +68,7 @@ export interface FichierPartage {
   typeMime: string;
   cheminStockage: string;
   uidEmetteur: string;
+  nomEmetteur?: string;
   date_envoie: any;
 }
 
@@ -111,6 +113,11 @@ export async function partagerFichier(
   if (!fichier) {
     throw new Error('Aucun fichier sélectionné.');
   }
+
+  const profilEmetteur = await getDoc(doc(db, 'users123', utilisateur.uid));
+  const nomEmetteur = profilEmetteur.exists()
+    ? profilEmetteur.data().nom
+    : utilisateur.displayName || utilisateur.email?.split('@')[0] || 'Utilisateur';
 
   // 1. Préparer la référence Firestore
   const fichiersRef = collection(
@@ -175,6 +182,7 @@ export async function partagerFichier(
       typeMime: fichier.type || 'application/octet-stream',
       cheminStockage: upload.cheminStockage,
       uidEmetteur: utilisateur.uid,
+      nomEmetteur,
       date_envoie: serverTimestamp()
     });
 
@@ -244,12 +252,20 @@ export async function getFichiersGroupe(
   const resultat = await getDocs(requete);
 
   // Transformer les documents Firestore en objets TypeScript
-  const fichiers: FichierPartage[] = resultat.docs.map(
-    (document) => ({
-      id: document.id,
-      ...(document.data() as Omit<FichierPartage, 'id'>)
-    })
+  const fichiersSansNom = resultat.docs.map((document) => ({
+    id: document.id,
+    ...(document.data() as Omit<FichierPartage, 'id'>)
+  }));
+  const nomsPublics = await getNomsPublicsUtilisateurs(
+    fichiersSansNom
+      .filter((fichier) => !fichier.nomEmetteur)
+      .map((fichier) => fichier.uidEmetteur)
   );
+  const fichiers = fichiersSansNom.map((fichier) => ({
+    ...fichier,
+    nomEmetteur:
+      fichier.nomEmetteur || nomsPublics[fichier.uidEmetteur] || ''
+  }));
 
   return fichiers;
 }
