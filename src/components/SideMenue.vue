@@ -93,8 +93,10 @@
 
 <script setup lang="ts">
 // ===== PARTIE MÉTIER INCHANGÉE =====
-import { ref } from 'vue';
+import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { onAuthStateChanged } from 'firebase/auth';
+import type { ActionPerformed, PushNotificationSchema } from '@capacitor/push-notifications';
+import { useRouter } from 'vue-router';
 
 import {
   IonMenu,
@@ -116,13 +118,66 @@ import {
 } from 'ionicons/icons';
 
 import { auth } from '@/services/firebase';
-import { activerNotificationsNatives } from '@/services/pushNotificationService';
+import {
+  activerNotificationsNatives,
+  ecouterNotificationsNatives
+} from '@/services/pushNotificationService';
 
 const isAuthenticated = ref(false);
+const router = useRouter();
+let arreterEcouteNotifications: (() => Promise<void>) | undefined;
 
 onAuthStateChanged(auth, (user) => {
   isAuthenticated.value = !!user;
 });
+
+onMounted(() => {
+  void ecouterNotificationsNatives(afficherNotificationRecue, ouvrirGroupeDepuisNotification)
+    .then((arreter) => {
+      arreterEcouteNotifications = arreter;
+    })
+    .catch((error: unknown) => {
+      if (
+        error instanceof Error
+        && error.message === 'Cette fonction est réservée à l’application Android/iOS.'
+      ) {
+        return;
+      }
+
+      console.error('Impossible d’écouter les notifications push :', error);
+    });
+});
+
+onBeforeUnmount(() => {
+  void arreterEcouteNotifications?.();
+});
+
+async function ouvrirGroupeDepuisNotification(action: ActionPerformed) {
+  const route = action.notification.data?.route;
+  if (typeof route === 'string' && route.startsWith('/groupe/')) {
+    await router.push(route);
+  }
+}
+
+async function afficherNotificationRecue(notification: PushNotificationSchema) {
+  const alert = await alertController.create({
+    header: notification.title || 'ITShare',
+    message: notification.body || 'Un nouveau fichier a été partagé.',
+    buttons: [
+      { text: 'Fermer', role: 'cancel' },
+      {
+        text: 'Voir le groupe',
+        handler: () => {
+          const route = notification.data?.route;
+          if (typeof route === 'string' && route.startsWith('/groupe/')) {
+            void router.push(route);
+          }
+        },
+      },
+    ],
+  });
+  await alert.present();
+}
 
 async function activerNotifications() {
   try {

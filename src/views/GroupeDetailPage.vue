@@ -21,6 +21,8 @@
     </ion-header>
 
     <ion-content :fullscreen="true" class="group-content">
+      <PageRefresher :on-refresh="chargerDonnees" />
+
       <div class="bg-blob bg-blob-blue"></div>
       <div class="bg-blob bg-blob-green"></div>
 
@@ -207,6 +209,7 @@ import {
 import { collection, doc, getDoc, getDocs } from 'firebase/firestore';
 
 import { db } from '@/services/firebase';
+import PageRefresher from '@/components/PageRefresher.vue';
 import { getNomsPublicsUtilisateurs } from '@/services/profilService';
 import { getFichiersGroupe } from '@/services/partageFichierService';
 import { telechargerFichierPartage } from '@/services/partageFichierService';

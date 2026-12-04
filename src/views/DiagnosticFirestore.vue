@@ -10,6 +10,8 @@
     </ion-header>
 
     <ion-content :fullscreen="true" class="diag-content">
+      <PageRefresher :on-refresh="chargerDonnees" />
+
       <div class="bg-blob bg-blob-blue"></div>
       <div class="bg-blob bg-blob-green"></div>
 
@@ -24,12 +26,7 @@
         </header>
 
         <!-- Bouton actualiser -->
-        <ion-button
-          expand="block"
-          class="refresh-btn"
-          :disabled="chargement"
-          @click="chargerDonnees"
-        >
+        <ion-button expand="block" class="refresh-btn" :disabled="chargement" @click="chargerDonnees">
           <ion-spinner v-if="chargement" name="crescent" size="small" />
           <template v-else>
             <ion-icon :icon="refreshOutline" slot="start" />
@@ -77,23 +74,15 @@ import {
   IonButton,
   IonSpinner,
   IonIcon,
-  onIonViewWillEnter
+  onIonViewWillEnter,
 } from '@ionic/vue';
 
-import {
-  bugOutline,
-  refreshOutline,
-  alertCircleOutline
-} from 'ionicons/icons';
+import { bugOutline, refreshOutline, alertCircleOutline } from 'ionicons/icons';
 
-import {
-  collection,
-  doc,
-  getDoc,
-  getDocs
-} from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs } from 'firebase/firestore';
 
 import { auth, db } from '@/services/firebase';
+import PageRefresher from '@/components/PageRefresher.vue';
 
 const chargement = ref(false);
 const erreur = ref('');
@@ -108,16 +97,16 @@ async function chargerDonnees() {
     const uid = auth.currentUser?.uid;
 
     if (!uid) {
-      throw new Error("Aucun utilisateur connecté.");
+      throw new Error('Aucun utilisateur connecté.');
     }
 
     const resultat: any = {
       utilisateurConnecte: {
         uid: uid,
-        email: auth.currentUser?.email
+        email: auth.currentUser?.email,
       },
       documentUtilisateur: null,
-      groupes: []
+      groupes: [],
     };
 
     // 1. Lire le document de l'utilisateur
@@ -127,7 +116,7 @@ async function chargerDonnees() {
     resultat.documentUtilisateur = {
       chemin: userRef.path,
       existe: userSnap.exists(),
-      donnees: userSnap.exists() ? userSnap.data() : null
+      donnees: userSnap.exists() ? userSnap.data() : null,
     };
 
     // 2. Récupérer tous les groupes
@@ -138,13 +127,7 @@ async function chargerDonnees() {
 
     // 3. Parcourir chaque groupe et ses membres
     for (const groupeDoc of groupesSnap.docs) {
-
-      const membresRef = collection(
-        db,
-        'groups123',
-        groupeDoc.id,
-        'membres'
-      );
+      const membresRef = collection(db, 'groups123', groupeDoc.id, 'membres');
 
       const membresSnap = await getDocs(membresRef);
 
@@ -155,8 +138,7 @@ async function chargerDonnees() {
           idDocument: membreDoc.id,
           chemin: membreDoc.ref.path,
           donnees: membreDoc.data(),
-          correspondAuUtilisateurConnecte:
-            membreDoc.id === uid
+          correspondAuUtilisateurConnecte: membreDoc.id === uid,
         });
       });
 
@@ -165,17 +147,16 @@ async function chargerDonnees() {
         chemin: groupeDoc.ref.path,
         donnees: groupeDoc.data(),
         nombreMembres: membresSnap.size,
-        membres: membres
+        membres: membres,
       });
     }
 
     diagnostic.value = JSON.stringify(resultat, null, 2);
 
-    console.log("DIAGNOSTIC FIRESTORE :", resultat);
-
+    console.log('DIAGNOSTIC FIRESTORE :', resultat);
   } catch (e: any) {
-    erreur.value = e.message || "Erreur lors de la lecture Firestore.";
-    console.error("Erreur diagnostic :", e);
+    erreur.value = e.message || 'Erreur lors de la lecture Firestore.';
+    console.error('Erreur diagnostic :', e);
   } finally {
     chargement.value = false;
   }

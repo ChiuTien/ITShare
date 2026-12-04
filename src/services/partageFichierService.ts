@@ -283,7 +283,7 @@ export async function telechargerFichierPartage(
     const nomFichier = fichier.nom.replace(/[\\/:*?"<>|]/g, '_');
     const { downloadId } = await publicDownloads.download({
       url: data.url,
-      fileName: `${fichier.id}-${nomFichier}`,
+      fileName: nomFichier,
     });
 
     while (true) {

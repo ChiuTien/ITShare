@@ -33,6 +33,8 @@
     </ion-header>
 
     <ion-content :fullscreen="true" class="home-content">
+      <PageRefresher :on-refresh="chargerDonnees" />
+
       <!-- Blobs décoratifs -->
       <div class="bg-blob bg-blob-blue"></div>
       <div class="bg-blob bg-blob-green"></div>
@@ -49,9 +51,7 @@
           <header class="section-head">
             <h2>Mes groupes</h2>
             <p class="section-sub">Les groupes auxquels tu appartiens.</p>
-            <ion-button class="create-group-btn" @click="ouvrirCreationGroupe">
-              Créer un groupe
-            </ion-button>
+            <ion-button class="create-group-btn" @click="ouvrirCreationGroupe"> Créer un groupe </ion-button>
           </header>
 
           <div v-if="mesGroupes.length === 0" class="empty-state">
@@ -62,11 +62,7 @@
             <p>Découvre des groupes pour commencer à partager.</p>
           </div>
 
-          <div
-            v-for="groupe in mesGroupes"
-            :key="groupe.id"
-            class="group-card"
-          >
+          <div v-for="groupe in mesGroupes" :key="groupe.id" class="group-card">
             <div class="group-card-top">
               <div class="group-avatar">
                 {{ groupe.nom.charAt(0).toUpperCase() }}
@@ -80,20 +76,19 @@
             <p class="group-desc">{{ groupe.description }}</p>
 
             <div class="group-footer">
-              <span
-                class="status-pill"
-                :class="groupe.PeutEnvoyer ? 'status-on' : 'status-off'"
-              >
+              <span class="status-pill" :class="groupe.PeutEnvoyer ? 'status-on' : 'status-off'">
                 <span class="dot"></span>
                 {{ groupe.PeutEnvoyer ? 'Envoi autorisé' : 'Envoi interdit' }}
               </span>
 
               <ion-button
                 class="see-btn"
-                @click="$router.push({
-                  name: 'GroupeDetail',
-                  params: { groupId: groupe.id }
-                })"
+                @click="
+                  $router.push({
+                    name: 'GroupeDetail',
+                    params: { groupId: groupe.id },
+                  })
+                "
               >
                 Voir le groupe
               </ion-button>
@@ -125,11 +120,7 @@
             <h3>Aucun groupe trouvé</h3>
           </div>
 
-          <div
-            v-for="groupe in groupesFiltres"
-            :key="groupe.id"
-            class="group-card"
-          >
+          <div v-for="groupe in groupesFiltres" :key="groupe.id" class="group-card">
             <div class="group-card-top">
               <div class="group-avatar avatar-blue">
                 {{ groupe.nom.charAt(0).toUpperCase() }}
@@ -147,11 +138,7 @@
               :disabled="groupeEnCours === groupe.id"
               @click="demanderAdhesion(groupe.id)"
             >
-              <ion-spinner
-                v-if="groupeEnCours === groupe.id"
-                name="crescent"
-                size="small"
-              />
+              <ion-spinner v-if="groupeEnCours === groupe.id" name="crescent" size="small" />
               <span v-else>Rejoindre</span>
             </ion-button>
           </div>
@@ -159,11 +146,7 @@
       </div>
 
       <!-- ===== MODAL CRÉATION GROUPE (design uniformisé) ===== -->
-      <ion-modal
-        :is-open="creationGroupeOuverte"
-        @did-dismiss="fermerCreationGroupe"
-        class="create-group-modal"
-      >
+      <ion-modal :is-open="creationGroupeOuverte" @did-dismiss="fermerCreationGroupe" class="create-group-modal">
         <ion-content :fullscreen="true" class="modal-content">
           <div class="bg-blob bg-blob-blue"></div>
           <div class="bg-blob bg-blob-green"></div>
@@ -171,12 +154,7 @@
           <div class="modal-wrapper">
             <!-- Header custom -->
             <div class="modal-header">
-              <button
-                type="button"
-                class="modal-close"
-                :disabled="creationEnCours"
-                @click="fermerCreationGroupe"
-              >
+              <button type="button" class="modal-close" :disabled="creationEnCours" @click="fermerCreationGroupe">
                 <ion-icon :icon="closeOutline" />
               </button>
               <h2 class="modal-title">Créer un groupe</h2>
@@ -222,9 +200,7 @@
                     rows="4"
                   ></textarea>
                 </div>
-                <span class="field-hint">
-                  {{ nouvelleDescription.length }} / 500
-                </span>
+                <span class="field-hint"> {{ nouvelleDescription.length }} / 500 </span>
               </div>
 
               <!-- Erreur -->
@@ -275,36 +251,20 @@ import {
   IonText,
   IonMenuButton,
   IonModal,
-  alertController
+  alertController,
 } from '@ionic/vue';
-import {
-  peopleOutline,
-  searchOutline,
-  logOutOutline,
-  closeOutline,
-  addOutline
-} from 'ionicons/icons';
+import { peopleOutline, searchOutline, logOutOutline, closeOutline, addOutline } from 'ionicons/icons';
 
 import { signOut } from 'firebase/auth';
 import { FirebaseError } from 'firebase/app';
 import { auth } from '@/services/firebase';
 import UserProfileBadge from '@/components/UserProfileBadge.vue';
-import {
-  creerGroupe,
-  getMesGroupes,
-  getGroupesDecouverte
-}
-  from '@/services/groupeServices';
+import PageRefresher from '@/components/PageRefresher.vue';
+import { creerGroupe, getMesGroupes, getGroupesDecouverte } from '@/services/groupeServices';
 
-import {
-  getMesDemandes,
-  envoyerDemande
-} from '@/services/demandeAdhesionService';
+import { getMesDemandes, envoyerDemande } from '@/services/demandeAdhesionService';
 
-import type {
-  Groupe,
-  DemandeAdhesion
-} from '@/types/firestore';
+import type { Groupe, DemandeAdhesion } from '@/types/firestore';
 
 const groupeEnCours = ref<string | null>(null);
 const router = useRouter();
@@ -332,9 +292,7 @@ const groupesFiltres = computed(() => {
     return groupesDecouverte.value;
   }
 
-  return groupesDecouverte.value.filter(groupe =>
-    groupe.nom.toLowerCase().includes(recherche)
-  );
+  return groupesDecouverte.value.filter((groupe) => groupe.nom.toLowerCase().includes(recherche));
 });
 
 // Charger les données depuis Firestore
@@ -360,13 +318,13 @@ async function chargerDonnees() {
 
     etape = 'groupes à découvrir';
     groupesDecouverte.value = await getGroupesDecouverte(uid);
-
   } catch (error) {
     console.error('Erreur de chargement :', error);
     if (error instanceof FirebaseError) {
-      errorMsg.value = error.code === 'permission-denied'
-        ? `Accès refusé pour ${etape}. Vérifie les règles Firestore de groups123, members et demande_adhesion.`
-        : `Erreur Firestore pendant le chargement de ${etape} (${error.code}).`;
+      errorMsg.value =
+        error.code === 'permission-denied'
+          ? `Accès refusé pour ${etape}. Vérifie les règles Firestore de groups123, members et demande_adhesion.`
+          : `Erreur Firestore pendant le chargement de ${etape} (${error.code}).`;
     } else {
       errorMsg.value = `Impossible de charger ${etape}.`;
     }
@@ -382,7 +340,7 @@ async function demanderAdhesion(groupID: string) {
     const alert = await alertController.create({
       header: 'Connexion nécessaire',
       message: 'Tu dois être connecté pour rejoindre un groupe.',
-      buttons: ['OK']
+      buttons: ['OK'],
     });
 
     await alert.present();
@@ -397,25 +355,21 @@ async function demanderAdhesion(groupID: string) {
     const alert = await alertController.create({
       header: 'Demande envoyée',
       message: 'Ta demande a été envoyée avec succès. Tu dois attendre la validation de l’administrateur.',
-      buttons: ['OK']
+      buttons: ['OK'],
     });
 
     await alert.present();
 
     // Actualiser les groupes et les demandes affichés
     await chargerDonnees();
-
   } catch (error) {
     const alert = await alertController.create({
       header: 'Erreur',
-      message: error instanceof Error
-        ? error.message
-        : 'Une erreur est survenue lors de l’envoi de la demande.',
-      buttons: ['OK']
+      message: error instanceof Error ? error.message : 'Une erreur est survenue lors de l’envoi de la demande.',
+      buttons: ['OK'],
     });
 
     await alert.present();
-
   } finally {
     groupeEnCours.value = null;
   }
@@ -452,9 +406,7 @@ async function creerNouveauGroupe() {
     await chargerDonnees();
   } catch (error) {
     console.error('Erreur lors de la création du groupe :', error);
-    creationErreur.value = error instanceof Error
-      ? error.message
-      : 'Impossible de créer le groupe. Réessaie.';
+    creationErreur.value = error instanceof Error ? error.message : 'Impossible de créer le groupe. Réessaie.';
   } finally {
     creationEnCours.value = false;
   }
@@ -614,7 +566,9 @@ onMounted(() => {
     0 4px 14px rgba(16, 185, 129, 0.08),
     0 2px 6px rgba(59, 130, 246, 0.05);
   border: 1px solid rgba(226, 236, 242, 0.7);
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.15s ease;
 }
 .group-card:active {
   transform: scale(0.99);
@@ -742,7 +696,9 @@ onMounted(() => {
   padding: 4px 8px 4px 14px;
   margin-bottom: 18px;
   border: 1.5px solid #e2ecf2;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
 }
 .search-wrapper:focus-within {
   border-color: #10b981;
@@ -884,7 +840,9 @@ onMounted(() => {
   font-size: 18px;
   cursor: pointer;
   box-shadow: 0 2px 8px rgba(16, 185, 129, 0.08);
-  transition: background 0.15s ease, transform 0.1s ease;
+  transition:
+    background 0.15s ease,
+    transform 0.1s ease;
 }
 .modal-close:hover {
   background: #ffffff;
@@ -967,7 +925,9 @@ onMounted(() => {
   border: 1.5px solid #e2ecf2;
   border-radius: 14px;
   padding: 0 14px;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
 }
 .field-input:focus-within {
   border-color: #10b981;

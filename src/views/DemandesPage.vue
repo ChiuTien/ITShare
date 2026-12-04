@@ -29,6 +29,8 @@
     </ion-header>
 
     <ion-content :fullscreen="true" class="demandes-content">
+      <PageRefresher :on-refresh="chargerDemandes" />
+
       <div class="bg-blob bg-blob-blue"></div>
       <div class="bg-blob bg-blob-green"></div>
 
@@ -48,29 +50,20 @@
         <div v-else>
           <!-- Liste des demandes -->
           <div v-if="demandesFiltrees.length > 0" class="liste-demandes">
-            <div
-              v-for="demande in demandesFiltrees"
-              :key="demande.id"
-              class="demande-card"
-            >
+            <div v-for="demande in demandesFiltrees" :key="demande.id" class="demande-card">
               <div class="demande-top">
                 <div class="demande-avatar">
                   {{ (demande.nomGroupe || 'G').charAt(0).toUpperCase() }}
                 </div>
                 <div class="demande-meta">
                   <h3 class="demande-name">{{ demande.nomGroupe }}</h3>
-                  <p class="demande-date">
-                    Envoyée le {{ formatDate(demande.date_envoie) }}
-                  </p>
+                  <p class="demande-date">Envoyée le {{ formatDate(demande.date_envoie) }}</p>
                 </div>
               </div>
 
               <div class="demande-footer">
                 <span class="status-label">Statut</span>
-                <span
-                  class="status-pill"
-                  :class="getStatusClass(demande.status)"
-                >
+                <span class="status-pill" :class="getStatusClass(demande.status)">
                   <span class="dot"></span>
                   {{ demande.status }}
                 </span>
@@ -108,20 +101,18 @@ import {
   IonSegmentButton,
   IonLabel,
   IonSpinner,
-  IonIcon
+  IonIcon,
 } from '@ionic/vue';
 
 import { mailOutline } from 'ionicons/icons';
 
 import UserProfileBadge from '@/components/UserProfileBadge.vue';
+import PageRefresher from '@/components/PageRefresher.vue';
 import { auth } from '@/services/firebase';
 
 import { getMesDemandes } from '@/services/demandeAdhesionService';
 
-import {
-  StatutDemande,
-  type DemandeAdhesion
-} from '@/types/firestore';
+import { StatutDemande, type DemandeAdhesion } from '@/types/firestore';
 
 const demandes = ref<DemandeAdhesion[]>([]);
 const chargement = ref(true);
@@ -130,21 +121,15 @@ const ongletActif = ref('enAttente');
 // Filtrer les demandes selon l'onglet sélectionné
 const demandesFiltrees = computed(() => {
   if (ongletActif.value === 'enAttente') {
-    return demandes.value.filter(
-      d => d.status === StatutDemande.EN_ATTENTE
-    );
+    return demandes.value.filter((d) => d.status === StatutDemande.EN_ATTENTE);
   }
 
   if (ongletActif.value === 'acceptees') {
-    return demandes.value.filter(
-      d => d.status === StatutDemande.ACCEPTEE
-    );
+    return demandes.value.filter((d) => d.status === StatutDemande.ACCEPTEE);
   }
 
   if (ongletActif.value === 'refusees') {
-    return demandes.value.filter(
-      d => d.status === StatutDemande.REFUSEE
-    );
+    return demandes.value.filter((d) => d.status === StatutDemande.REFUSEE);
   }
 
   return [];
@@ -176,9 +161,7 @@ function formatDate(date: any): string {
     return 'Date inconnue';
   }
 
-  const dateFormatee = date.toDate
-    ? date.toDate()
-    : new Date(date);
+  const dateFormatee = date.toDate ? date.toDate() : new Date(date);
 
   return dateFormatee.toLocaleDateString('fr-FR');
 }

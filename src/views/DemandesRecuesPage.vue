@@ -15,6 +15,8 @@
     </ion-header>
 
     <ion-content :fullscreen="true" class="demandes-recues-content">
+      <PageRefresher :on-refresh="actualiserDonnees" />
+
       <div class="bg-blob bg-blob-blue"></div>
       <div class="bg-blob bg-blob-green"></div>
 
@@ -37,10 +39,7 @@
         </div>
 
         <!-- Aucun groupe -->
-        <div
-          v-if="!chargementGroupes && !erreur && groupes.length === 0"
-          class="empty-state"
-        >
+        <div v-if="!chargementGroupes && !erreur && groupes.length === 0" class="empty-state">
           <div class="empty-icon">
             <ion-icon :icon="peopleOutline" />
           </div>
@@ -60,11 +59,7 @@
               class="native-select"
               @ionChange="changerGroupe($event.detail.value)"
             >
-              <ion-select-option
-                v-for="groupe in groupes"
-                :key="groupe.id"
-                :value="groupe.id"
-              >
+              <ion-select-option v-for="groupe in groupes" :key="groupe.id" :value="groupe.id">
                 {{ groupe.nom }}
               </ion-select-option>
             </ion-select>
@@ -72,10 +67,7 @@
         </div>
 
         <!-- Chargement demandes -->
-        <div
-          v-if="chargementDemandes"
-          class="etat"
-        >
+        <div v-if="chargementDemandes" class="etat">
           <ion-spinner name="crescent" />
           <p>Chargement des demandes...</p>
         </div>
@@ -96,11 +88,7 @@
           </div>
 
           <div v-else class="liste-demandes">
-            <div
-              v-for="demande in demandes"
-              :key="demande.id"
-              class="demande-card"
-            >
+            <div v-for="demande in demandes" :key="demande.id" class="demande-card">
               <div class="demande-top">
                 <div class="demande-avatar">
                   {{ (demande.nomDemandeur || 'D').charAt(0).toUpperCase() }}
@@ -109,32 +97,21 @@
                   <h3 class="demande-name">
                     {{ demande.nomDemandeur || 'Nom indisponible' }}
                   </h3>
-                  <p class="demande-date">
-                    Envoyée le {{ formaterDate(demande.date_envoie) }}
-                  </p>
+                  <p class="demande-date">Envoyée le {{ formaterDate(demande.date_envoie) }}</p>
                 </div>
-                <span
-                  class="status-pill"
-                  :class="getStatusClass(demande.status)"
-                >
+                <span class="status-pill" :class="getStatusClass(demande.status)">
                   <span class="dot"></span>
                   {{ demande.status }}
                 </span>
               </div>
 
               <div class="demande-actions">
-                <ion-button
-                  class="action-btn accept-btn"
-                  @click="traiterDemande(demande.id, 'accepter')"
-                >
+                <ion-button class="action-btn accept-btn" @click="traiterDemande(demande.id, 'accepter')">
                   <ion-icon :icon="checkmarkOutline" slot="start" />
                   Accepter
                 </ion-button>
 
-                <ion-button
-                  class="action-btn refuse-btn"
-                  @click="traiterDemande(demande.id, 'refuser')"
-                >
+                <ion-button class="action-btn refuse-btn" @click="traiterDemande(demande.id, 'refuser')">
                   <ion-icon :icon="closeOutline" slot="start" />
                   Refuser
                 </ion-button>
@@ -152,10 +129,8 @@
 import { FirebaseError } from 'firebase/app';
 import { ref } from 'vue';
 import UserProfileBadge from '@/components/UserProfileBadge.vue';
-import {
-  accepterDemande,
-  refuserDemande
-} from '@/services/demandeAdhesionService';
+import PageRefresher from '@/components/PageRefresher.vue';
+import { accepterDemande, refuserDemande } from '@/services/demandeAdhesionService';
 import {
   IonPage,
   IonHeader,
@@ -169,24 +144,16 @@ import {
   IonSpinner,
   IonButton,
   IonIcon,
-  onIonViewWillEnter
+  onIonViewWillEnter,
 } from '@ionic/vue';
 
-import {
-  peopleOutline,
-  mailOutline,
-  checkmarkOutline,
-  closeOutline
-} from 'ionicons/icons';
+import { peopleOutline, mailOutline, checkmarkOutline, closeOutline } from 'ionicons/icons';
 
 import { auth } from '@/services/firebase';
 import { getGroupesGerables } from '@/services/groupeServices';
 import { getDemandesRecues } from '@/services/demandeAdhesionService';
 
-import type {
-  Groupe,
-  DemandeAdhesion
-} from '@/types/firestore';
+import type { Groupe, DemandeAdhesion } from '@/types/firestore';
 
 const groupes = ref<Groupe[]>([]);
 const demandes = ref<DemandeAdhesion[]>([]);
@@ -195,10 +162,7 @@ const chargementGroupes = ref(false);
 const chargementDemandes = ref(false);
 const erreur = ref('');
 
-async function traiterDemande(
-  demandeID: string,
-  action: 'accepter' | 'refuser'
-) {
+async function traiterDemande(demandeID: string, action: 'accepter' | 'refuser') {
   const user = auth.currentUser;
 
   if (!user) {
@@ -207,9 +171,7 @@ async function traiterDemande(
   }
 
   const confirmation = window.confirm(
-    action === 'accepter'
-      ? 'Veux-tu vraiment accepter cette demande ?'
-      : 'Veux-tu vraiment refuser cette demande ?'
+    action === 'accepter' ? 'Veux-tu vraiment accepter cette demande ?' : 'Veux-tu vraiment refuser cette demande ?',
   );
 
   if (!confirmation) return;
@@ -225,12 +187,9 @@ async function traiterDemande(
 
     // Actualiser la liste
     await chargerDemandes(groupeSelectionne.value);
-
   } catch (error) {
     console.error('Erreur traitement demande :', error);
-    erreur.value = error instanceof Error
-      ? error.message
-      : 'Une erreur est survenue pendant le traitement.';
+    erreur.value = error instanceof Error ? error.message : 'Une erreur est survenue pendant le traitement.';
   }
 }
 
@@ -267,7 +226,7 @@ function getStatusClass(status: string): string {
 /**
  * Charger les groupes que l'utilisateur peut gérer.
  */
-async function chargerGroupes() {
+async function chargerGroupes(conserverSelection = false) {
   const user = auth.currentUser;
 
   if (!user) {
@@ -277,25 +236,33 @@ async function chargerGroupes() {
 
   chargementGroupes.value = true;
   erreur.value = '';
+  const groupePrecedemmentSelectionne = groupeSelectionne.value;
 
   try {
     groupes.value = await getGroupesGerables(user.uid);
 
-    if (groupes.value.length > 0) {
-      groupeSelectionne.value = groupes.value[0].id;
-      await chargerDemandes(groupeSelectionne.value);
-    }
+    const groupeSelectionneExiste = groupes.value.some((groupe) => groupe.id === groupePrecedemmentSelectionne);
+    groupeSelectionne.value =
+      conserverSelection && groupeSelectionneExiste ? groupePrecedemmentSelectionne : groupes.value[0]?.id || '';
 
+    if (groupeSelectionne.value) {
+      await chargerDemandes(groupeSelectionne.value);
+    } else {
+      demandes.value = [];
+    }
   } catch (error) {
     console.error(error);
-    erreur.value = error instanceof FirebaseError &&
-      error.code === 'permission-denied'
-      ? 'Firestore refuse la lecture des membres du groupe. Vérifie les règles Firestore et déploie firestore.rules.'
-      : 'Impossible de récupérer les groupes.';
-
+    erreur.value =
+      error instanceof FirebaseError && error.code === 'permission-denied'
+        ? 'Firestore refuse la lecture des membres du groupe. Vérifie les règles Firestore et déploie firestore.rules.'
+        : 'Impossible de récupérer les groupes.';
   } finally {
     chargementGroupes.value = false;
   }
+}
+
+async function actualiserDonnees() {
+  await chargerGroupes(true);
 }
 
 /**
@@ -309,15 +276,13 @@ async function chargerDemandes(groupID: string) {
 
   try {
     demandes.value = await getDemandesRecues(groupID);
-
   } catch (error) {
     console.error(error);
     demandes.value = [];
-    erreur.value = error instanceof FirebaseError &&
-      error.code === 'permission-denied'
-      ? 'Firestore refuse la lecture des demandes. Le gestionnaire doit être autorisé à lire les demandes de son groupe dans les règles Firestore.'
-      : 'Impossible de récupérer les demandes.';
-
+    erreur.value =
+      error instanceof FirebaseError && error.code === 'permission-denied'
+        ? 'Firestore refuse la lecture des demandes. Le gestionnaire doit être autorisé à lire les demandes de son groupe dans les règles Firestore.'
+        : 'Impossible de récupérer les demandes.';
   } finally {
     chargementDemandes.value = false;
   }
@@ -337,14 +302,12 @@ async function changerGroupe(groupID: string) {
 function formaterDate(date: any): string {
   if (!date) return 'Date indisponible';
 
-  const dateConvertie = date.toDate
-    ? date.toDate()
-    : new Date(date);
+  const dateConvertie = date.toDate ? date.toDate() : new Date(date);
 
   return dateConvertie.toLocaleDateString('fr-FR', {
     day: '2-digit',
     month: 'long',
-    year: 'numeric'
+    year: 'numeric',
   });
 }
 
@@ -503,7 +466,9 @@ onIonViewWillEnter(() => {
   border: 1.5px solid #e2ecf2;
   border-radius: 14px;
   padding: 0 14px;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
 }
 .field-input:focus-within {
   border-color: #10b981;
